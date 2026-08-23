@@ -102,11 +102,16 @@ export default function VWorldMap({
       center: INITIAL_VIEW_CENTER,
       zoom: INITIAL_VIEW_ZOOM,
       minZoom: 4.5, // 4.5보다 낮으면 V-World 벡터타일이 깨진다(실측 확인)
-      // https://api.vworld.kr/req/wmts/1.0.0/{API_KEY}/WMTSCapabilities.xml 한반도 여백 좌표 범위 참여
-      // maxBounds: [
-      //   [112.5, 27.059125784374068],
-      //   [140.625, 45.089035564831036],
-      // ],
+      // V-World 벡터 정렬 배경(getVWorldVectorBackgroundUrl, /req/wmts/vector/{KEY}/Base/{z}/{x}/{y}.png)
+      // 실측 커버리지 기준 — z7~z9 타일 그리드를 직접 호출해 빈 타일(~190/438바이트)과
+      // 실데이터 응답(1KB+)을 구분해 경계를 잡고, 화면에서 육안으로 미세 조정했다.
+      // WMTSCapabilities.xml의 WGS84BoundingBox(1.0.0 래스터 API 값)는 이 프로젝트가 쓰는
+      // 벡터 엔드포인트와 달라 범위가 어긋난다. vworldPoi 소스도 같은 커버리지를 공유해
+      // 베이스맵 3종(브이월드/위성/OSM) 공통으로 쓴다.
+      maxBounds: [
+        [115.1, 29.6],
+        [142.4, 45.8],
+      ],
     });
 
     map.setTransformRequest((url, resourceType) => {

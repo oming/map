@@ -9,6 +9,11 @@ import {
   VWORLD_VECTOR_MIN_ZOOM,
 } from "@/lib/vworld/config";
 import { SITE_URL } from "@/lib/site";
+import {
+  buildSeaLabelLayers,
+  SEA_LABELS_SOURCE,
+  SEA_LABELS_SOURCE_ID,
+} from "@/lib/map/sea-labels";
 
 export async function GET() {
   const style: StyleSpecification = {
@@ -32,8 +37,15 @@ export async function GET() {
         minzoom: VWORLD_VECTOR_MIN_ZOOM,
         maxzoom: VWORLD_VECTOR_MAX_ZOOM,
       },
+      [SEA_LABELS_SOURCE_ID]: SEA_LABELS_SOURCE,
     },
-    layers: [...OSM_STYLE.layers, ...POI_LAYERS, SLOT_OVERLAY_LAYER],
+    layers: [
+      ...OSM_STYLE.layers,
+      // 바다 이름은 배경 맥락이라 POI보다 아래에 깔린다.
+      ...buildSeaLabelLayers("light"),
+      ...POI_LAYERS,
+      SLOT_OVERLAY_LAYER,
+    ],
   };
 
   return NextResponse.json(style, {

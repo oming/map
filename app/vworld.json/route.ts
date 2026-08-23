@@ -12,6 +12,11 @@ import {
 } from "@/lib/vworld/config";
 import { SITE_URL } from "@/lib/site";
 import { SLOT_OVERLAY_LAYER } from "@/lib/map/slot-overlay";
+import {
+  buildSeaLabelLayers,
+  SEA_LABELS_SOURCE,
+  SEA_LABELS_SOURCE_ID,
+} from "@/lib/map/sea-labels";
 
 const VWORLD_ATTRIBUTION = `<a href="https://www.vworld.kr/" target="_blank">&copy; V-World</a>`;
 
@@ -69,6 +74,7 @@ export async function GET(request: NextRequest) {
         minzoom: VWORLD_VECTOR_MIN_ZOOM,
         maxzoom: VWORLD_VECTOR_MAX_ZOOM,
       },
+      [SEA_LABELS_SOURCE_ID]: SEA_LABELS_SOURCE,
     },
     layers: [
       {
@@ -86,6 +92,8 @@ export async function GET(request: NextRequest) {
             }
           : {}),
       },
+      // 바다 이름은 배경 맥락이라 POI보다 아래에 깔린다.
+      ...buildSeaLabelLayers(base === "satellite" ? "satellite" : "light"),
       ...POI_LAYERS,
       SLOT_OVERLAY_LAYER,
     ],

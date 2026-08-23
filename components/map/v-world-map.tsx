@@ -16,10 +16,7 @@ import {
   ErrorEvent,
 } from "maplibre-gl";
 
-import {
-  isVWorldVectorTileUrl,
-  VWORLD_VECTOR_MIN_ZOOM,
-} from "@/lib/vworld/config";
+import { isVWorldVectorTileUrl } from "@/lib/vworld/config";
 import { BASEMAPS, resolveBasemapId } from "@/lib/map/basemaps";
 import { migrateLegacyHash, readHashParam } from "@/lib/map/hash-state";
 import { attachClickRouter } from "@/lib/map/click-router";
@@ -31,9 +28,12 @@ import { MapContext } from "./map-context";
 
 setWorkerUrl("/maplibre-gl-worker.mjs");
 
-// 한반도 전체가 보이는 기본 진입 뷰(신규 방문 시). 좌표 해시가 있는 URL은 이 값 대신 해시를 사용한다.
-const INITIAL_VIEW_CENTER: [number, number] = [127.8, 36.5];
-const INITIAL_VIEW_ZOOM = 7;
+// 독도·제주(마라도)까지 대한민국 영토 전체가 보이는 기본 진입 뷰(신규 방문 시). 좌표 해시가
+// 있는 URL은 이 값 대신 해시를 사용한다.
+// 중심 위도는 36.5(한반도 중앙)가 아니라 36.0으로 남쪽에 살짝 치우치게 뒀다 — 36.5는
+// 마라도(33.11N)까지 여유가 0.69°뿐이라 남쪽이 빡빡했다.
+const INITIAL_VIEW_CENTER: [number, number] = [127.8, 36.0];
+const INITIAL_VIEW_ZOOM = 6;
 
 const REVERSE_PROTOCOL = "reverse";
 
@@ -101,12 +101,12 @@ export default function VWorldMap({
       hash: "map",
       center: INITIAL_VIEW_CENTER,
       zoom: INITIAL_VIEW_ZOOM,
-      minZoom: VWORLD_VECTOR_MIN_ZOOM,
+      minZoom: 4.5, // 4.5보다 낮으면 V-World 벡터타일이 깨진다(실측 확인)
       // https://api.vworld.kr/req/wmts/1.0.0/{API_KEY}/WMTSCapabilities.xml 한반도 여백 좌표 범위 참여
-      maxBounds: [
-        [112.5, 27.059125784374068],
-        [140.625, 45.089035564831036],
-      ],
+      // maxBounds: [
+      //   [112.5, 27.059125784374068],
+      //   [140.625, 45.089035564831036],
+      // ],
     });
 
     map.setTransformRequest((url, resourceType) => {

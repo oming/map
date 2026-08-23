@@ -2,36 +2,50 @@
  * 앱 아이콘(app/icon.tsx, app/apple-icon.tsx)과 OG 이미지(app/opengraph-image.tsx)가
  * 공유하는 브랜드 마크 + OG 팔레트.
  *
- * QWER 로고(육각형 6조각 + 흰색 면 3장)를 그대로 가져오되, **아래 두 조각의 꼭짓점만**
- * 아래로 늘려 지도 마커로 읽히게 한 변형이다. 나머지 4조각과 흰색 면 3장은 원본
- * path 문자열 그대로다.
+ * v2: 완전한 원형 헤드 + 원과 수학적으로 접하는(tangent) 꼬리로 다시 그린 지도 마커
+ * 실루엣. 이전 버전(육각형 6조각 + 아래 2조각 꼭짓점만 늘린 변형)은 위쪽이 여전히
+ * 각져 보인다는 피드백으로 교체했다. QWER 4색 정체성은 유지하되 배치는 원 안에서
+ * 새로 설계했다 — 더 이상 qwer.dev 원본 로고의 좌표를 그대로 쓰지 않는다.
  *
- * 원본: /Users/anhyosang/Developer/qwer.dev/apps/web/public/logo.svg
- * (같은 마크가 qwer.dev의 packages/ui/src/components/qwer-logo.tsx에도 있다)
- * ⚠️ 두 저장소가 공유 패키지 없이 **복사**로 연결되어 있다 — 원본 로고가 바뀌면 여기도 수동으로 맞춰야 한다.
+ * 후보 비교 아티팩트: https://claude.ai/code/artifact/09bb75b5-7ede-4b16-aa03-a7d6e2f8e69b
+ * (실루엣 A=6조각 정통 배치 / B=4조각 단순 배치, 중앙 포인트 도트/링/타겟 글리프 3종 비교)
+ * 채택: B안(4조각) + 흰 도트. 나머지 조합도 아래에 전부 남겨뒀다 —
+ * 맨 아래 `ACTIVE_WEDGES` / `ActiveCenter` 두 줄만 바꾸면 언제든 다른 조합으로 전환 가능.
  *
  * `_og` 디렉터리는 언더스코어 프리픽스라 라우트로 잡히지 않는다(Next private folder).
  */
 
-/**
- * 원본 육각형 아래 꼭짓점은 y≈450.75. 여기까지 늘려 핀 끝을 만든다.
- * 조금만 늘리면(≈500) 그냥 육각형으로 보이고 마커로 읽히지 않는다 — 전체 높이가
- * 폭의 1.4배쯤 되어야 핀 실루엣이 산다.
- */
-const TIP_Y = 545;
+// ---- 실루엣 지오메트리: 원(head, cx=256 cy=210 r=148) + 접선 꼬리(tail, tip=256,486) ----
+// 꼬리 접점(tangent point)은 원 중심에서 tip까지 거리 D=276, theta=acos(148/276)≈57.57°일 때
+// 원 위 각도 90°∓theta(6시 방향 기준 좌우 대칭)에 위치한다 — 이 두 점과 원 나머지 둘레를
+// 이으면 이음매 없이 매끈하게 뾰족한 핀 실루엣이 된다.
+const CX = 256;
+const CY = 210;
+const R = 148;
+const TIP = "256.00,486.00";
 
-/** 원본 실루엣 경계 — viewBox를 계산해 마크를 정사각형 안에 다시 가운데 맞추는 데 쓴다. */
-const MIN_X = 87.38221;
-const MAX_X = 424.63947;
-const MIN_Y = 61.24841;
+/** 원 둘레 위 기준점들 — 각도는 SVG 좌표계(0°=3시, 시계방향) 기준. 6조각/4조각 배치가 공유한다. */
+const POINT = {
+  deg270: "256.00,62.00", // 12시(top)
+  deg330: "384.17,136.00",
+  deg0: "404.00,210.00", // 3시
+  deg150: "127.83,284.00",
+  deg180: "108.00,210.00", // 9시
+  deg210: "127.83,136.00",
+} as const;
 
-/** 마크가 정사각형 뷰포트에서 차지할 비율 (나머지는 상하좌우 여백). */
+/** 꼬리 접점 — 각각 30°/150° 근처(정확히는 ≈32.43°, ≈147.57°)라 6조각 배치의 F3/F4 조각을 살짝 잘라먹는다. */
+const TANGENT_RIGHT = "380.92,289.36";
+const TANGENT_LEFT = "131.08,289.36";
+
+const CENTER = `${CX}.00,${CY}.00`;
+
+/** viewBox — 마크를 정사각형 안에 가운데 맞춘다(FILL_RATIO만큼만 채우고 나머지는 여백). */
+const HEAD_TOP_Y = 62;
 const FILL_RATIO = 0.86;
-
-const CX = (MIN_X + MAX_X) / 2;
-const CY = (MIN_Y + TIP_Y) / 2;
-const VIEW = (TIP_Y - MIN_Y) / FILL_RATIO;
-const VIEW_BOX = `${CX - VIEW / 2} ${CY - VIEW / 2} ${VIEW} ${VIEW}`;
+const VIEW_CY = (HEAD_TOP_Y + 486) / 2;
+const VIEW = (486 - HEAD_TOP_Y) / FILL_RATIO;
+const VIEW_BOX = `${CX - VIEW / 2} ${VIEW_CY - VIEW / 2} ${VIEW} ${VIEW}`;
 
 /** qwer.dev OG(apps/web/app/og/route.tsx)와 동일한 팔레트 — 형제 앱과 결을 맞춘다. */
 export const OG_BG = "#f8fafc"; // slate-50
@@ -41,49 +55,104 @@ export const OG_ACCENT = "#1d4ed8"; // blue-700 — 워드마크 강조
 export const OG_GRID = "rgba(99,102,241,0.15)"; // indigo-500 15%
 export const OG_DOT = "rgba(99,102,241,0.2)"; // indigo-500 20%
 
+interface Wedge {
+  d: string;
+  fill: string;
+}
+
+/** A안 — 원본 6조각 색 배치(4색 + 꼬리 2색) 그대로 원형화. */
+export const WEDGES_6_CLASSIC: Wedge[] = [
+  {
+    d: `M ${CENTER} L ${POINT.deg270} A ${R} ${R} 0 0 1 ${POINT.deg330} Z`,
+    fill: "#f1c219", // yellow
+  },
+  {
+    d: `M ${CENTER} L ${POINT.deg330} A ${R} ${R} 0 0 1 ${POINT.deg0} Z`,
+    fill: "#289541", // green
+  },
+  {
+    d: `M ${CENTER} L ${POINT.deg0} A ${R} ${R} 0 0 1 ${TANGENT_RIGHT} L ${TIP} Z`,
+    fill: "#1c897a", // teal — 꼬리 오른쪽
+  },
+  {
+    d: `M ${CENTER} L ${TIP} L ${TANGENT_LEFT} A ${R} ${R} 0 0 1 ${POINT.deg150} Z`,
+    fill: "#a4014e", // magenta — 꼬리 왼쪽
+  },
+  {
+    d: `M ${CENTER} L ${POINT.deg150} A ${R} ${R} 0 0 1 ${POINT.deg210} Z`,
+    fill: "#ca0717", // red
+  },
+  {
+    d: `M ${CENTER} L ${POINT.deg210} A ${R} ${R} 0 0 1 ${POINT.deg270} Z`,
+    fill: "#f29418", // orange
+  },
+];
+
+/** B안 — QWER 4색만 90°씩 균등 배치(teal/magenta 제거). 작은 파비콘 크기에서 더 또렷하다. */
+export const WEDGES_4_BOLD: Wedge[] = [
+  {
+    d: `M ${CENTER} L ${POINT.deg270} A ${R} ${R} 0 0 1 ${POINT.deg0} Z`,
+    fill: "#289541", // green — 위 오른쪽
+  },
+  {
+    d: `M ${CENTER} L ${POINT.deg0} A ${R} ${R} 0 0 1 ${TANGENT_RIGHT} L ${TIP} Z`,
+    fill: "#f1c219", // yellow — 아래 오른쪽 + 꼬리 오른쪽
+  },
+  {
+    d: `M ${CENTER} L ${TIP} L ${TANGENT_LEFT} A ${R} ${R} 0 0 1 ${POINT.deg180} Z`,
+    fill: "#f29418", // orange — 아래 왼쪽 + 꼬리 왼쪽
+  },
+  {
+    d: `M ${CENTER} L ${POINT.deg180} A ${R} ${R} 0 0 1 ${POINT.deg270} Z`,
+    fill: "#ca0717", // red — 위 왼쪽
+  },
+];
+
+/** 중앙 포인트 도트 — 채택안(B-1). */
+export function CenterDot() {
+  return <circle cx={CX} cy={CY} r={24} fill="#ffffff" />;
+}
+
+/** 중앙 포인트 링(도넛) — 속이 비어 QWER 색이 비쳐 보인다. */
+export function CenterRing() {
+  return (
+    <circle cx={CX} cy={CY} r={30} fill="none" stroke="#ffffff" strokeWidth={13} />
+  );
+}
+
+/**
+ * 중앙 포인트 위치 글리프(타겟/십자선) — "지도 위 한 점" 성격을 직접 드러낸다.
+ * Fragment(`<>...</>`)가 아니라 엘리먼트 배열을 반환한다 — Satori(next/og)는 svg 자식으로
+ * Fragment가 오면 태그 이름을 문자열화하려다 "Cannot convert a Symbol value to a string"로
+ * 죽는다(실측 확인). 배열은 React children으로 정상 처리된다.
+ */
+export function CenterTargetGlyph() {
+  return [
+    <circle key="ring" cx={CX} cy={CY} r={22} fill="none" stroke="#ffffff" strokeWidth={6} />,
+    <circle key="dot" cx={CX} cy={CY} r={5} fill="#ffffff" />,
+    <line key="top" x1={CX} y1={CY - 34} x2={CX} y2={CY - 46} stroke="#ffffff" strokeWidth={6} strokeLinecap="round" />,
+    <line key="bottom" x1={CX} y1={CY + 34} x2={CX} y2={CY + 46} stroke="#ffffff" strokeWidth={6} strokeLinecap="round" />,
+    <line key="left" x1={CX - 34} y1={CY} x2={CX - 46} y2={CY} stroke="#ffffff" strokeWidth={6} strokeLinecap="round" />,
+    <line key="right" x1={CX + 34} y1={CY} x2={CX + 46} y2={CY} stroke="#ffffff" strokeWidth={6} strokeLinecap="round" />,
+  ];
+}
+
+/** 조합 전환 지점 — 다른 후보로 바꾸려면 이 두 줄만 수정하면 된다.
+ *  실루엣: WEDGES_6_CLASSIC | WEDGES_4_BOLD
+ *  중앙 포인트: CenterDot | CenterRing | CenterTargetGlyph
+ *  ⚠️ 반드시 함수 호출(`ActiveCenter()`)로 svg 자식에 끼워 넣는다 — `<ActiveCenter />`처럼
+ *  커스텀 컴포넌트를 svg 트리 안 자식으로 직접 쓰면 Satori가 그 서브트리를 통째로 못 읽고
+ *  전체 아이콘이 빈 화면으로 나온다(실측 확인, wedge map()이 만드는 순수 엘리먼트 배열은 문제없음). */
+const ACTIVE_WEDGES = WEDGES_4_BOLD;
+const ActiveCenter = CenterDot;
+
 export function QwerPinMark({ size }: { size: number }) {
   return (
     <svg width={size} height={size} viewBox={VIEW_BOX} fill="none">
-      <g>
-        {/* 위쪽 4조각 — 원본 그대로 */}
-        <path
-          d="m424.45221,353.48099l-168.6973,-97.42838l168.6973,-97.42844l0,194.85684l0,-0.00003l0,0z"
-          fill="#289541"
-        />
-        <path
-          d="m424.63947,158.72382l-168.80522,97.4288l-0.02713,-194.90421l168.83235,97.4754z"
-          fill="#f1c219"
-        />
-        <path
-          d="m256.36749,61.24841l-0.02679,195.08063l-168.95849,-97.51694l168.98528,-97.56369z"
-          fill="#f29418"
-        />
-        <path
-          d="m87.38221,158.62418l168.93133,97.56357l-168.93133,97.5639l0,-195.12747l0,0z"
-          fill="#ca0717"
-        />
-
-        {/* 아래 2조각 — 꼭짓점을 TIP_Y까지 늘린 핀 끝 */}
-        <path d={`M256 256 L424.45221 353.48099 L256 ${TIP_Y} Z`} fill="#1c897a" />
-        <path d={`M256 256 L256 ${TIP_Y} L87.38221 353.37701 Z`} fill="#a4014e" />
-
-        {/* 흰색 면 3장 — 원본 그대로. 전부 y≈390 위에서 끝나므로 늘어난 끝부분은 원색으로 남는다. */}
-        <path
-          opacity="0.1"
-          d="m87.36053,192.10899l168.55095,-122.62109l168.54073,122.62109l-64.37766,198.42226l-208.33662,0l-64.37738,-198.42226l-0.00001,0l-0.00001,0z"
-          fill="#ffffff"
-        />
-        <path
-          opacity="0.1"
-          d="m102.26247,236.75505l153.78852,-153.78435l153.78018,153.78435l-153.78018,153.83766l-153.78852,-153.83766z"
-          fill="#ffffff"
-        />
-        <path
-          opacity="0.1"
-          d="m170.96591,305.26746l85.08029,-148.8904l85.08151,148.8904l-170.1618,0z"
-          fill="#ffffff"
-        />
-      </g>
+      {ACTIVE_WEDGES.map((wedge) => (
+        <path key={wedge.fill} d={wedge.d} fill={wedge.fill} />
+      ))}
+      {ActiveCenter()}
     </svg>
   );
 }

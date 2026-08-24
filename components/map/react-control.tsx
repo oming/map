@@ -8,7 +8,7 @@ import type { IControl, Map as MaplibreMap } from "maplibre-gl";
  * MapLibre는 onAdd(map)에서야 map 인스턴스를 넘겨주므로 컴포넌트는 자기 전용 React
  * 루트에서 렌더되고 map은 그 시점에 prop으로 주입된다. 그래서 이 컨트롤 안의 UI는
  * <VWorldMap>의 React 트리 **밖**에 있다 — MapContext(useMap/useStyleReady)를 쓸 수 없고,
- * 지도 위 다른 오버레이와 위치가 겹치는지도 서로 알지 못한다(components/map/data/layer-toggle.tsx).
+ * 지도 위 다른 오버레이와 위치가 겹치는지도 서로 알지 못한다(components/map/data/data-layer-picker.tsx).
  */
 export class ReactControl<P extends { map: MaplibreMap }> implements IControl {
   private container: HTMLDivElement | null = null;

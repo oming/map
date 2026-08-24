@@ -17,12 +17,12 @@ export interface SelectedPoi {
 // 검색 결과/데이터 레이어(우선순위 0~10대)가 항상 먼저 반응하도록 최하위로 둔다.
 const CLICK_PRIORITY = 1000;
 
-/** V-World 네이티브 POI 클릭 선택 상태. `useDataLayers`(hooks/use-data-layers.ts)와
+/** V-World 네이티브 POI 클릭 선택 상태. `useLayerStack`(hooks/use-layer-stack.ts)와
  *  같은 방식으로 click-router에 등록하고, 지도 빈 곳 클릭 시 선택을 해제한다. */
 export function usePoiSelection(map: MaplibreMap | null) {
   const [selected, setSelected] = useState<SelectedPoi | null>(null);
   // 클릭 라우트 등록과 바깥 클릭 감지가 서로 다른 effect에 있어 watcher를 직접
-  // 클로저로 넘길 수 없다 — ref로 이어준다(hooks/use-data-layers.ts와 동일 이유).
+  // 클로저로 넘길 수 없다 — ref로 이어준다(hooks/use-layer-stack.ts와 동일 이유).
   const outsideClickRef = useRef<OutsideClickWatcher | null>(null);
 
   useEffect(() => {

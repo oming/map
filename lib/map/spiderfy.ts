@@ -11,7 +11,7 @@ const MIN_RADIUS = 70;
 // count가 많을 때도 반지름이 충분히 커지게 한다.
 const LEG_SEPARATION = 56;
 // 12시 방향(정위)에서 시작해 시계방향으로 전체 원을 균등하게 채운다. 원본 핀은
-// 펼쳐지는 동안 feature-state로 숨기므로(hooks/use-data-layers.ts) 원본 핀과의
+// 펼쳐지는 동안 feature-state로 숨기므로(hooks/use-layer-stack.ts) 원본 핀과의
 // 겹침을 피하려고 특정 방향을 비워둘 필요는 없다.
 const START_ANGLE = -Math.PI / 2;
 

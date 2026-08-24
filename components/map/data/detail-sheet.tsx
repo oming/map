@@ -8,7 +8,7 @@ import {
   SheetDescription,
 } from "@/components/ui/sheet";
 import { DetailFields } from "./detail-fields";
-import type { SelectedFeature } from "@/hooks/use-data-layers";
+import type { CuratedSelectedFeature as SelectedFeature } from "@/hooks/use-layer-stack";
 
 export function DetailSheet({
   selected,

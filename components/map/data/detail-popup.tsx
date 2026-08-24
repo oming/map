@@ -6,7 +6,7 @@ import { Popup, type Map as MaplibreMap } from "maplibre-gl";
 import { ExternalLink, XIcon } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import type { SelectedFeature } from "@/hooks/use-data-layers";
+import type { CuratedSelectedFeature as SelectedFeature } from "@/hooks/use-layer-stack";
 import { resolveDetailFields, resolveDetailLinks } from "./detail-fields";
 
 const POPUP_FIELD_LIMIT = 3;

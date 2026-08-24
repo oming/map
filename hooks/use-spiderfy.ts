@@ -16,11 +16,6 @@ import {
   type PinIcon,
 } from "@/lib/map/pin-image";
 
-// anchor(원래 겹쳐 있던 지점)에서 각 leg 마커로 이어지는 선을 그리는 소스/레이어.
-// open()마다 add, close()마다 remove — Marker를 매번 새로 만드는 것과 같은 패턴이다.
-const LEGS_SOURCE_ID = "spiderfy-legs";
-const LEGS_LAYER_ID = "spiderfy-legs-line";
-
 const LEG_LINE_OPACITY = 0.55;
 const LEG_LINE_OPACITY_DIM = 0.3;
 const LEG_LINE_WIDTH = 1.5;
@@ -52,11 +47,19 @@ interface OpenParams {
 }
 
 /**
- * 지도 전체에 하나만 열릴 수 있는 spiderfy 오버레이. 레이어별이 아니라 useDataLayers
- * 안에서 딱 한 번 호출한다 — open()이 항상 이전 Marker를 정리하고 새로 만들므로
- * "다른 레이어 클릭 시 이전 spiderfy 닫힘"이 자동으로 보장된다.
+ * 하나의 호출 지점(예: useDataLayers) 안에서 하나만 열릴 수 있는 spiderfy 오버레이.
+ * open()이 항상 이전 Marker를 정리하고 새로 만들므로 "같은 인스턴스 안에서 다른
+ * 레이어 클릭 시 이전 spiderfy 닫힘"이 자동으로 보장된다.
+ *
+ * `idPrefix`로 leg 소스/레이어 id를 구분한다 — 서로 다른 컴포넌트(예: 데이터 레이어와
+ * CSV 업로드 레이어)가 각자 독립적으로 이 훅을 호출할 때 같은 id로 addSource/addLayer가
+ * 충돌하지 않게 하기 위함이다. 이 경우 인스턴스별로 spiderfy가 동시에 열려 있을 수
+ * 있지만, 각자의 watchOutsideClick이 "내가 처리하지 않은 클릭"을 바깥 클릭으로 보므로
+ * 다른 인스턴스의 마커를 클릭하면 자동으로 닫힌다.
  */
-export function useSpiderfy(map: MaplibreMap | null) {
+export function useSpiderfy(map: MaplibreMap | null, idPrefix = "spiderfy") {
+  const legsSourceId = `${idPrefix}-legs`;
+  const legsLayerId = `${idPrefix}-legs-line`;
   const markersRef = useRef<Marker[]>([]);
   // leg의 실제 강조/애니메이션 대상 — Marker의 위치 이동용 wrapper와 분리된 내부
   // 엘리먼트(자세한 이유는 open() 안 주석 참고).
@@ -91,16 +94,16 @@ export function useSpiderfy(map: MaplibreMap | null) {
           el.style.filter = "";
         }
       });
-      if (map?.getLayer(LEGS_LAYER_ID)) {
+      if (map?.getLayer(legsLayerId)) {
         map.setPaintProperty(
-          LEGS_LAYER_ID,
+          legsLayerId,
           "line-opacity",
           index == null
             ? LEG_LINE_OPACITY
             : ["case", ["==", ["get", "index"], index], 1, LEG_LINE_OPACITY_DIM],
         );
         map.setPaintProperty(
-          LEGS_LAYER_ID,
+          legsLayerId,
           "line-width",
           index == null
             ? LEG_LINE_WIDTH
@@ -113,7 +116,7 @@ export function useSpiderfy(map: MaplibreMap | null) {
         );
       }
     },
-    [map],
+    [map, legsLayerId],
   );
 
   const clearActive = useCallback(() => setActive(null), [setActive]);
@@ -126,8 +129,8 @@ export function useSpiderfy(map: MaplibreMap | null) {
     originMarkerRef.current = null;
     keyRef.current = null;
     activeIndexRef.current = null;
-    if (map?.getLayer(LEGS_LAYER_ID)) map.removeLayer(LEGS_LAYER_ID);
-    if (map?.getSource(LEGS_SOURCE_ID)) map.removeSource(LEGS_SOURCE_ID);
+    if (map?.getLayer(legsLayerId)) map.removeLayer(legsLayerId);
+    if (map?.getSource(legsSourceId)) map.removeSource(legsSourceId);
 
     const origin = originStateRef.current;
     originStateRef.current = null;
@@ -136,7 +139,7 @@ export function useSpiderfy(map: MaplibreMap | null) {
         map.setFeatureState({ source: origin.sourceId, id }, { spiderfied: false });
       });
     }
-  }, [map]);
+  }, [map, legsLayerId, legsSourceId]);
 
   const open = useCallback(
     (params: OpenParams) => {
@@ -159,15 +162,15 @@ export function useSpiderfy(map: MaplibreMap | null) {
           properties: { index: i },
         }),
       );
-      map.addSource(LEGS_SOURCE_ID, {
+      map.addSource(legsSourceId, {
         type: "geojson",
         data: { type: "FeatureCollection", features: legFeatures },
       });
       map.addLayer(
         {
-          id: LEGS_LAYER_ID,
+          id: legsLayerId,
           type: "line",
-          source: LEGS_SOURCE_ID,
+          source: legsSourceId,
           paint: {
             "line-color": params.color,
             "line-width": LEG_LINE_WIDTH,
@@ -241,7 +244,7 @@ export function useSpiderfy(map: MaplibreMap | null) {
       });
       keyRef.current = params.key;
     },
-    [map, close, setActive],
+    [map, close, setActive, legsSourceId, legsLayerId],
   );
 
   const markEventHandled = useCallback((event: MapMouseEvent) => {

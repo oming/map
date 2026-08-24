@@ -1,9 +1,13 @@
 "use client";
 
 import type { Map as MaplibreMap } from "maplibre-gl";
-import type { DataLayerDef } from "@/lib/map/datasets/types";
+import type { ClusterSpec, DataLayerDef } from "@/lib/map/datasets/types";
 import { teardownLayerGroup } from "@/lib/map/layer-lifecycle";
-import { registerPinImage, STANDARD_PIN_WIDTH } from "@/lib/map/pin-image";
+import {
+  registerPinImage,
+  STANDARD_PIN_WIDTH,
+  type PinIcon,
+} from "@/lib/map/pin-image";
 import { SLOT_OVERLAY_LAYER_ID } from "@/lib/map/slot-overlay";
 
 export interface DataLayerIds {
@@ -24,24 +28,36 @@ export function dataLayerIds(def: DataLayerDef): DataLayerIds {
   };
 }
 
+export interface PointLayerGroupSpec {
+  ids: DataLayerIds;
+  /** 정적 데이터셋은 URL 문자열, 런타임에 만든 데이터(예: CSV 업로드)는 인메모리
+   *  FeatureCollection을 바로 넘긴다 — MapLibre GeoJSONSource는 둘 다 허용한다. */
+  data: string | GeoJSON.FeatureCollection;
+  cluster?: ClusterSpec;
+  color: string;
+  icon?: PinIcon;
+  minzoom?: number;
+}
+
 /**
- * 데이터셋 정의를 MapLibre 소스/핀 이미지/레이어로 만든다. 스타일이 준비된 뒤
- * (style.load 이후)에만 호출해야 한다.
+ * 핀 이미지 + 소스 + (선택) 클러스터 레이어 2개 + 포인트 심볼 레이어를 MapLibre에
+ * 만든다. 큐레이션 데이터셋(`DataLayerDef`)과 CSV 업로드처럼 스키마가 없는 런타임
+ * 데이터가 공유하는 저수준 빌더 — `addDataLayer`가 이 함수의 얇은 래퍼다.
  *
- * 반환된 teardown()은 레이어 → 소스 → 이미지 순서를 지켜 정리한다 — 순서를 바꾸면
- * 스타일 전환 중에 throw할 수 있다(lib/map/layer-lifecycle.ts).
+ * 스타일이 준비된 뒤(style.load 이후)에만 호출해야 한다. 반환된 teardown()은
+ * 레이어 → 소스 → 이미지 순서를 지켜 정리한다 — 순서를 바꾸면 스타일 전환 중에
+ * throw할 수 있다(lib/map/layer-lifecycle.ts).
  */
-export function addDataLayer(
+export function addPointLayerGroup(
   map: MaplibreMap,
-  def: DataLayerDef,
-): { ids: DataLayerIds; teardown: () => void } {
-  const ids = dataLayerIds(def);
-  const cluster = def.source.cluster;
+  spec: PointLayerGroupSpec,
+): { teardown: () => void } {
+  const { ids, cluster, color, icon, minzoom } = spec;
 
   if (!map.getSource(ids.source)) {
     map.addSource(ids.source, {
       type: "geojson",
-      data: def.source.url,
+      data: spec.data,
       cluster: !!cluster,
       clusterRadius: cluster?.radius ?? 50,
       clusterMaxZoom: cluster?.maxZoom ?? 17,
@@ -52,9 +68,9 @@ export function addDataLayer(
   }
 
   registerPinImage(map, ids.image, {
-    color: def.color,
+    color,
     cssWidth: STANDARD_PIN_WIDTH,
-    icon: def.icon,
+    icon,
   });
 
   if (cluster && !map.getLayer(ids.cluster)) {
@@ -65,7 +81,7 @@ export function addDataLayer(
         source: ids.source,
         filter: ["has", "point_count"],
         paint: {
-          "circle-color": def.color,
+          "circle-color": color,
           "circle-radius": ["step", ["get", "point_count"], 14, 5, 18, 15, 22],
           "circle-stroke-width": 2,
           "circle-stroke-color": "#ffffff",
@@ -96,7 +112,7 @@ export function addDataLayer(
         id: ids.point,
         type: "symbol",
         source: ids.source,
-        minzoom: def.minzoom,
+        minzoom,
         filter: cluster ? ["!", ["has", "point_count"]] : undefined,
         layout: {
           "icon-image": ids.image,
@@ -120,7 +136,6 @@ export function addDataLayer(
   }
 
   return {
-    ids,
     teardown: () =>
       teardownLayerGroup(map, {
         layerIds: [ids.point, ids.cluster, ids.clusterCount],
@@ -128,4 +143,21 @@ export function addDataLayer(
         imageIds: [ids.image],
       }),
   };
+}
+
+/** 데이터셋 정의(`DataLayerDef`)를 위한 `addPointLayerGroup` 래퍼. */
+export function addDataLayer(
+  map: MaplibreMap,
+  def: DataLayerDef,
+): { ids: DataLayerIds; teardown: () => void } {
+  const ids = dataLayerIds(def);
+  const { teardown } = addPointLayerGroup(map, {
+    ids,
+    data: def.source.url,
+    cluster: def.source.cluster,
+    color: def.color,
+    icon: def.icon,
+    minzoom: def.minzoom,
+  });
+  return { ids, teardown };
 }

@@ -62,37 +62,67 @@ export const SUBWAY_LINES: readonly SubwayLine[] = [
   { name: "신림선", areaName: "신림선", color: "#6789ca" },
 ];
 
-/** 소스레이어가 노선명을 담는 속성 — 선/라벨은 name, 역사 폴리곤은 line_name. */
-export type SubwayNameProperty = "name" | "line_name";
+/**
+ * 어느 속성에서 어느 표기를 읽을지. **속성 이름만으로는 표기를 알 수 없다** — 실측 결과
+ * 같은 `line_name` 속성이 소스레이어마다 다른 표기를 담고 있다(같은 타일, 같은 역):
+ *
+ *   vl_ex_subwa_a_1518    (역사 폴리곤) line_name = "서울지하철5호선"  ← 긴 표기
+ *   vl_ex_subwsta_l_nm_*  (역명 라벨)   line_name = "서울5호선"        ← 짧은 표기
+ *
+ * 그래서 속성과 표기를 따로 받는다. 둘을 묶어서 추론하면 역명 라벨이 표와 하나도
+ * 안 맞아 전부 폴백 색으로 떨어진다.
+ */
+export interface SubwayNameRef {
+  property: "name" | "line_name";
+  form: "short" | "long";
+}
 
-function valueOf(line: SubwayLine, property: SubwayNameProperty): string {
-  return property === "name" ? line.name : line.areaName;
+/** 선·노선명 라벨: name 속성에 짧은 표기. */
+export const SUBWAY_LINE_REF: SubwayNameRef = {
+  property: "name",
+  form: "short",
+};
+/** 역사 구내 폴리곤: line_name 속성에 긴 표기. */
+export const SUBWAY_STATION_AREA_REF: SubwayNameRef = {
+  property: "line_name",
+  form: "long",
+};
+/** 역명 라벨: line_name 속성인데 짧은 표기다(위 주석 참고). */
+export const SUBWAY_STATION_LABEL_REF: SubwayNameRef = {
+  property: "line_name",
+  form: "short",
+};
+
+function valueOf(line: SubwayLine, ref: SubwayNameRef): string {
+  return ref.form === "short" ? line.name : line.areaName;
 }
 
 /**
- * 노선명 → 노선색. 표에 없는 값(V-World가 새 노선을 추가한 경우)은 흰색으로
- * 떨어진다 — 원본과 같은 폴백이라, 못 보던 노선이 보이면 표를 갱신하면 된다.
+ * 표에 없는 노선의 폴백 색. **흰색을 쓰면 안 된다** — 역명 라벨은 흰 글씨 + 노선색
+ * halo라서, 폴백이 흰색이면 흰 글씨에 흰 halo가 되어 화면에서 통째로 사라진다
+ * (실제로 그렇게 났었다). 못 보던 노선은 눈에 띄되 읽히도록 중립 회색으로 떨어뜨린다.
  */
+const SUBWAY_FALLBACK_COLOR = "#4b5563";
+
+/** 노선명 → 노선색. 표에 없는 값(V-World가 새 노선을 추가한 경우)은 중립 회색. */
 export function subwayColorExpression(
-  property: SubwayNameProperty,
+  ref: SubwayNameRef,
 ): ExpressionSpecification {
   return [
     "match",
-    ["get", property],
+    ["get", ref.property],
     ...SUBWAY_LINES.flatMap(
-      (line) => [valueOf(line, property), line.color] as [string, string],
+      (line) => [valueOf(line, ref), line.color] as [string, string],
     ),
-    "#ffffff",
+    SUBWAY_FALLBACK_COLOR,
   ] as unknown as ExpressionSpecification;
 }
 
-/** 표에 있는 노선만 그린다 — 색 폴백(흰색)이 실제로 렌더되지 않도록. */
-export function subwayNameFilter(
-  property: SubwayNameProperty,
-): FilterSpecification {
+/** 표에 있는 노선만 그린다 — 선·폴리곤은 색이 곧 노선 식별자라 폴백을 렌더하지 않는다. */
+export function subwayNameFilter(ref: SubwayNameRef): FilterSpecification {
   return [
     "in",
-    ["get", property],
-    ["literal", SUBWAY_LINES.map((line) => valueOf(line, property))],
+    ["get", ref.property],
+    ["literal", SUBWAY_LINES.map((line) => valueOf(line, ref))],
   ];
 }

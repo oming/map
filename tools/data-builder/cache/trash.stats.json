@@ -1,0 +1,8 @@
+{
+  "builtAt": "2026-08-24T07:28:52.129Z",
+  "totalFetched": 3517,
+  "droppedNoCoord": 0,
+  "droppedOutOfBBox": 0,
+  "dedupRemoved": 18,
+  "featuresWritten": 3499
+}

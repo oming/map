@@ -42,6 +42,18 @@ pnpm build:data-builder:festival
 쪽에서 겹친 지점을 spiderfy로 펼쳐서 선택하게 한다(`hooks/use-spiderfy.ts`). 병합하면
 개별 항목의 홈페이지/전화 같은 링크가 뭉개지고 지도 위에서 바로 선택할 수도 없어서다.
 
+휴지통(`trash`, 전국휴지통표준데이터)도 같은 이유(로컬 파일이 아닌 OpenAPI 페이징 호출)로
+독립 스크립트(`build-trash.ts`)다. `DATA_GO_KR_TRASH_KEY`(`.env.local`)가 필요하다:
+
+```bash
+pnpm build:data-builder:trash
+```
+
+festival과 달리 시작/종료일 개념이 없어 날짜 필터링은 하지 않는다. 전국 단위 시설물이라
+festival보다 건수가 훨씬 많을 수 있어 `build-trash.ts`의 `MAX_PAGES`를 넉넉하게 잡아뒀다.
+festival/trash가 공유하는 페이지네이션 재시도·에러코드 해석 로직은
+`tools/data-builder/lib/data-go-kr.ts`에 있다.
+
 ## 파이프라인
 
 ```

@@ -15,6 +15,7 @@
     "build:data-builder": "tsx tools/data-builder/run.ts",
     "build:data-builder:restaurant": "tsx tools/data-builder/build-restaurant.ts",
     "build:data-builder:festival": "tsx tools/data-builder/build-festival.ts",
+    "build:data-builder:trash": "tsx tools/data-builder/build-trash.ts",
     "build:tools": "pnpm run build:sprite-builder && pnpm run build:style-builder && pnpm run build:osm-style-builder"
   },
   "dependencies": {

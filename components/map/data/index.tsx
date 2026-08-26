@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { Plus, X } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { useMap, useStyleReady } from "@/components/map/map-context";
 import { DATA_LAYERS, getDataLayer } from "@/lib/map/datasets";
 import { useLayerStack } from "@/hooks/use-layer-stack";
@@ -130,16 +132,35 @@ export function DataLayers() {
     .filter((item) => item.kind === "curated")
     .map((item) => item.id);
 
+  // CSV/Shapefile 업로드 버튼은 접어 둔다 — 기본은 닫힘.
+  const [toolsOpen, setToolsOpen] = useState(false);
+
   return (
     <>
-      <div className="pointer-events-auto absolute bottom-[calc(6.5rem+env(safe-area-inset-bottom))] left-3 flex flex-wrap gap-1.5">
+      <div className="pointer-events-auto absolute bottom-[calc(6.5rem+env(safe-area-inset-bottom))] left-3 flex flex-wrap items-start gap-1.5">
         <DataLayerPicker
           layers={DATA_LAYERS}
           activeIds={activeCuratedIds}
           onToggle={toggleCuratedLayer}
         />
-        <CsvUploadLayer onUpload={addUploadedLayer} />
-        <ShapefileUploadLayer onUpload={addUploadedLayer} />
+        {/* 데이터 레이어만 항상 노출하고 나머지 도구는 접어 둔다 — 좁은 모바일
+            화면에서 버튼이 늘어날수록 가로로 넘쳐 지도를 가리기 때문이다. */}
+        {toolsOpen && (
+          <>
+            <CsvUploadLayer onUpload={addUploadedLayer} />
+            <ShapefileUploadLayer onUpload={addUploadedLayer} />
+          </>
+        )}
+        <Button
+          variant="outline"
+          size="icon-sm"
+          aria-label={toolsOpen ? "업로드 도구 접기" : "업로드 도구 펼치기"}
+          aria-expanded={toolsOpen}
+          className="rounded-lg border-border bg-popover/95 shadow-lg supports-backdrop-filter:backdrop-blur-xs"
+          onClick={() => setToolsOpen((open) => !open)}
+        >
+          {toolsOpen ? <X /> : <Plus />}
+        </Button>
       </div>
       <LayerStackPanel
         layers={stack.map((item) => ({

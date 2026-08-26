@@ -9,34 +9,17 @@ import { loadEnvFile } from "../shared/env.js";
 import { getProjectRoot } from "../shared/project-root.js";
 import { isInKoreaBBox, roundCoord, nfc, type Feature } from "./lib/geojson.js";
 import { writeDatasetGeojson } from "./lib/output.js";
+import {
+  DATA_GO_KR_ERROR_MESSAGES,
+  extractDataGoKrItems,
+  fetchDataGoKrPage,
+} from "./lib/data-go-kr.js";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
 const API_URL = "https://api.data.go.kr/openapi/tn_pubr_public_cltur_fstvl_api";
 const NUM_OF_ROWS = 1000; // 문서상 최대값
 const MAX_PAGES = 50; // 안전장치 — totalCount가 비정상적으로 크게 오는 경우 무한루프 방지
-const MAX_RETRIES = 5;
-
-// docs/공공데이터/전국문화축제표준데이터.md 에러코드 표.
-const ERROR_MESSAGES: Record<string, string> = {
-  "00": "NORMAL_CODE (정상)",
-  "01": "APPLICATION_ERROR (어플리케이션 에러)",
-  "02": "DB_ERROR (데이터베이스 에러)",
-  "03": "NODATA_ERROR (데이터없음 에러)",
-  "04": "HTTP_ERROR",
-  "05": "SERVICETIMEOUT_ERROR (서비스 연결실패 에러)",
-  "10": "INVALID_REQUEST_PARAMETER_ERROR (잘못된 요청 파라메터 에러)",
-  "11": "NO_MANDATORY_REQUEST_PARAMETERS_ERROR (필수요청 파라메터가 없음)",
-  "12": "NO_OPENAPI_SERVICE_ERROR (해당 오픈API서비스가 없거나 폐기됨)",
-  "20": "SERVICE_ACCESS_DENIED_ERROR (서비스 접근거부)",
-  "21": "TEMPORARILY_DISABLE_THE_SERVICEKEY_ERROR (일시적으로 사용할 수 없는 서비스 키)",
-  "22": "LIMITED_NUMBER_OF_SERVICE_REQUESTS_EXCEEDS_ERROR (서비스 요청제한횟수 초과에러)",
-  "30": "SERVICE_KEY_IS_NOT_REGISTERED_ERROR (등록되지 않은 서비스키)",
-  "31": "DEADLINE_HAS_EXPIRED_ERROR (기한만료된 서비스키)",
-  "32": "UNREGISTERED_IP_ERROR (등록되지 않은 IP)",
-  "33": "UNSIGNED_CALL_ERROR (서명되지 않은 호출)",
-  "99": "UNKNOWN_ERROR (기타에러)",
-};
 
 interface FestivalItem {
   fstvlNm?: string;
@@ -54,47 +37,6 @@ interface FestivalItem {
   lnmadr?: string;
   latitude?: string;
   longitude?: string;
-}
-
-interface ApiResponse {
-  header: { resultCode: string; resultMsg: string };
-  body?: {
-    items?: FestivalItem[] | { item: FestivalItem[] } | "";
-    totalCount?: number;
-  };
-}
-
-function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
-function extractItems(body: ApiResponse["body"]): FestivalItem[] {
-  if (!body || !body.items) return [];
-  if (Array.isArray(body.items)) return body.items;
-  if (Array.isArray(body.items.item)) return body.items.item;
-  return [];
-}
-
-async function fetchPage(apiKey: string, pageNo: number): Promise<ApiResponse> {
-  const url = new URL(API_URL);
-  url.searchParams.set("serviceKey", apiKey);
-  url.searchParams.set("pageNo", String(pageNo));
-  url.searchParams.set("numOfRows", String(NUM_OF_ROWS));
-  url.searchParams.set("type", "json");
-
-  let lastError: unknown;
-  for (let attempt = 0; attempt < MAX_RETRIES; attempt++) {
-    try {
-      const res = await fetch(url.toString());
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      return (await res.json()) as ApiResponse;
-    } catch (err) {
-      lastError = err;
-      if (attempt < MAX_RETRIES - 1) await sleep(500 * 2 ** attempt);
-    }
-  }
-  const message = lastError instanceof Error ? lastError.message : String(lastError);
-  throw new Error(`페이지 ${pageNo} 요청 실패 (재시도 소진): ${message}`);
 }
 
 /**
@@ -133,16 +75,16 @@ async function main(): Promise<void> {
   const rawItems: FestivalItem[] = [];
   let totalCount = Infinity;
   for (let pageNo = 1; pageNo <= MAX_PAGES && rawItems.length < totalCount; pageNo++) {
-    const data = await fetchPage(apiKey, pageNo);
+    const data = await fetchDataGoKrPage<FestivalItem>(API_URL, apiKey, pageNo, NUM_OF_ROWS);
     const { resultCode, resultMsg } = data.header;
     if (resultCode !== "00") {
       console.error(
-        `⚠ API 에러 (page ${pageNo}): ${resultCode} ${ERROR_MESSAGES[resultCode] ?? resultMsg}`,
+        `⚠ API 에러 (page ${pageNo}): ${resultCode} ${DATA_GO_KR_ERROR_MESSAGES[resultCode] ?? resultMsg}`,
       );
       process.exit(1);
     }
 
-    const items = extractItems(data.body);
+    const items = extractDataGoKrItems(data.body);
     totalCount = data.body?.totalCount ?? items.length;
     if (items.length === 0) break;
     rawItems.push(...items);

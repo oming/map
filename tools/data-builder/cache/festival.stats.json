@@ -1,10 +1,10 @@
 {
-  "builtAt": "2026-08-21T08:30:17.987Z",
-  "totalFetched": 1300,
-  "droppedNoCoord": 228,
+  "builtAt": "2026-08-24T07:27:31.027Z",
+  "totalFetched": 1305,
+  "droppedNoCoord": 225,
   "droppedOutOfBBox": 0,
-  "droppedPast": 845,
+  "droppedPast": 792,
   "droppedBadDate": 0,
-  "dedupRemoved": 6,
-  "featuresWritten": 221
+  "dedupRemoved": 9,
+  "featuresWritten": 279
 }

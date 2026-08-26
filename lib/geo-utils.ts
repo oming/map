@@ -1,26 +1,38 @@
-import type { LngLatBounds } from "maplibre-gl";
+import type { Map as MaplibreMap } from "maplibre-gl";
 
-const MIN_SEARCH_RADIUS_METERS = 1500;
+const SEARCH_BBOX_PADDING_PX = 40;
 
-// 뷰포트 bbox와 "뷰포트 중심 기준 최소반경 bbox"의 합집합을 반환한다.
-// 뷰포트가 이미 넓으면(줌아웃) 그대로 쓰고, 좁으면(줌인) 최소반경만큼 확장해
-// 검색 범위가 지나치게 좁아 0건이 되는 것을 방지한다.
-export function viewportBBoxWithMinRadius(
-  bounds: LngLatBounds,
-  minRadiusMeters: number = MIN_SEARCH_RADIUS_METERS,
+// 뷰포트를 화면 픽셀 기준으로 사방 paddingPx만큼 안쪽으로 줄인 사각형의 bbox를 반환한다.
+// 검색 결과가 항상 화면 안에만 나오도록(지도를 움직이지 않는 설계라 뷰포트 밖으로 넓히면
+// 마커가 화면 밖에 찍힘) bbox를 뷰포트 밖으로 확장하지 않고, 가장자리에 걸친 마커가
+// 잘려 보이지 않을 정도의 여유만 안쪽으로 둔다.
+//
+// 두 변의 델타가 아니라 안쪽 사각형의 네 꼭짓점을 각각 unproject하는 이유: 이 지도는
+// dragRotate/pitchWithRotate를 막아두지 않아 화면이 회전될 수 있고, 회전 상태에서는
+// 화면 좌표계의 사각형이 지리 좌표계에서 사각형이 아니다 — 네 꼭짓점을 개별 변환해야
+// 회전 여부와 무관하게 안쪽 사각형을 온전히 포함하는 bbox가 나온다.
+export function paddedViewportBBox(
+  map: MaplibreMap,
+  paddingPx: number = SEARCH_BBOX_PADDING_PX,
 ): string {
-  const sw = bounds.getSouthWest();
-  const ne = bounds.getNorthEast();
-  const center = bounds.getCenter();
+  const canvas = map.getCanvas();
+  const width = canvas.clientWidth;
+  const height = canvas.clientHeight;
 
-  const latDelta = minRadiusMeters / 111_320;
-  const lonDelta =
-    minRadiusMeters / (111_320 * Math.cos((center.lat * Math.PI) / 180));
+  const left = Math.min(paddingPx, width / 2);
+  const top = Math.min(paddingPx, height / 2);
+  const right = width - left;
+  const bottom = height - top;
 
-  const minLng = Math.min(sw.lng, center.lng - lonDelta);
-  const minLat = Math.min(sw.lat, center.lat - latDelta);
-  const maxLng = Math.max(ne.lng, center.lng + lonDelta);
-  const maxLat = Math.max(ne.lat, center.lat + latDelta);
+  const corners = [
+    map.unproject([left, top]),
+    map.unproject([right, top]),
+    map.unproject([right, bottom]),
+    map.unproject([left, bottom]),
+  ];
 
-  return `${minLng},${minLat},${maxLng},${maxLat}`;
+  const lngs = corners.map((c) => c.lng);
+  const lats = corners.map((c) => c.lat);
+
+  return `${Math.min(...lngs)},${Math.min(...lats)},${Math.max(...lngs)},${Math.max(...lats)}`;
 }

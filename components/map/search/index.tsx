@@ -18,7 +18,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useGeoSearch } from "@/hooks/use-geo-search";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useSearchMapLayers } from "@/hooks/use-search-map-layers";
-import { viewportBBoxWithMinRadius } from "@/lib/geo-utils";
+import { paddedViewportBBox } from "@/lib/geo-utils";
 import { cn } from "@/lib/utils";
 import type { Map as MaplibreMap } from "maplibre-gl";
 
@@ -132,7 +132,7 @@ export function Search({ map }: { map: MaplibreMap }) {
     setSearchQuery(draftQuery.trim());
     setScope({
       kind: "viewport-bias",
-      bbox: viewportBBoxWithMinRadius(map.getBounds()),
+      bbox: paddedViewportBBox(map),
     });
     setShowNationwideNotice(false);
     resetPagination();

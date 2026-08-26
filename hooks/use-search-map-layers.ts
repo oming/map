@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import type { GeoJSONSource, Map as MaplibreMap } from "maplibre-gl";
 import { Popup } from "maplibre-gl";
 import type { GeoSearchItem } from "@/app/api/geo-search/route";
-import { viewportBBoxWithMinRadius } from "@/lib/geo-utils";
+import { paddedViewportBBox } from "@/lib/geo-utils";
 import { registerClickRoutes, type ClickRoute } from "@/lib/map/click-router";
 import { setPointerCursorOn } from "@/lib/map/cursor";
 import {
@@ -213,7 +213,7 @@ export function useSearchMapLayers({
 
   const handleSearchThisArea = () => {
     if (!searchQuery) return;
-    onBBoxChange(viewportBBoxWithMinRadius(map.getBounds()));
+    onBBoxChange(paddedViewportBBox(map));
     setShowSearchThisArea(false);
   };
 

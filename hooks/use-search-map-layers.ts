@@ -61,10 +61,22 @@ export function useSearchMapLayers({
   // 레이어 설정: 스타일 로드 시점/이후 보장.
   // MapContext의 styleReady를 쓰지 않고 직접 구독하는 이유 — Search는 ReactControl이 만든
   // 별도 React 루트에서 렌더되므로 MapContext에 접근할 수 없다(components/map/react-control.tsx).
-  // 'style.load'는 최초 로드뿐 아니라 향후 setStyle(베이스맵 전환)에도 재발화하므로
-  // once('load') 대신 on을 쓴다 — isStyleLoaded()+once('load') 조합은 이 effect가
-  // load 발화 '이후'에 재실행되면(예: StrictMode 이중 마운트 타이밍) once('load')가
-  // 다시 오지 않을 이미 지나간 이벤트를 기다리며 레이어가 조용히 생성되지 않는 버그가 있다.
+  //
+  // ⚠️ map.isStyleLoaded()로 "이미 로드됐으면 즉시 실행" 폴백을 두면 안 된다 — 실측으로
+  // 확인한 버그였다. isStyleLoaded()는 스타일 구조뿐 아니라 **현재 뷰포트 타일이 전부
+  // 로드됐는지까지** 포함한다(MapLibre Style.loaded() = _loaded && 모든 source의
+  // tileManager.loaded()). 이 앱 스타일은 POI/도로 벡터 레이어가 많아 타일 로딩이 오래
+  // 걸릴 수 있는데, 'style.load'는 구조 로드가 끝나는 순간(_loaded=true) **한 번만**
+  // 발화하고 다시 오지 않는다. 그래서 이 effect가 커밋되는 시점에 'style.load'는 이미
+  // 지나갔는데 타일이 아직 다 안 실려 isStyleLoaded()가 false면, 등록한 'style.load'
+  // 리스너는 다시 안 올 이벤트를 기다리며 검색 레이어가 영영 생성되지 않는다(재현:
+  // 검색 결과 리스트는 채워지는데 지도엔 마커가 하나도 안 뜸 — 타일 로딩 속도가 매번
+  // 달라 "가끔 되고 가끔 안 되는" 것처럼 보인다).
+  //
+  // 'idle'로 자가 치유한다 — "카메라가 멈추고 요청된 타일이 전부 로드된 뒤" 매번(1회성
+  // 아님) 재발화하므로, 위 레이스로 최초 기회를 놓쳐도 타일 로딩이 끝나는 순간 반드시
+  // 한 번은 걸린다. 소스가 이미 있으면 setup()을 다시 부르지 않는다 — styleEpoch가
+  // 팬/줌마다 불필요하게 올라가 결과 재주입 effect가 낭비 실행되는 것을 막기 위함.
   useEffect(() => {
     const setup = () => {
       ensureSearchLayers(map);
@@ -75,10 +87,15 @@ export function useSearchMapLayers({
         ?.setData(selectedDataRef.current);
       setStyleEpoch((n) => n + 1);
     };
-    if (map.isStyleLoaded()) setup();
+    const onIdle = () => {
+      if (map.getSource(RESULTS_SOURCE_ID)) return;
+      setup();
+    };
     map.on("style.load", setup);
+    map.on("idle", onIdle);
     return () => {
       map.off("style.load", setup);
+      map.off("idle", onIdle);
     };
   }, [map]);
 

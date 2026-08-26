@@ -54,18 +54,26 @@ export function useMapOverlays(map: MaplibreMap, basemap: BasemapId) {
   // 'style.load'는 최초 로드뿐 아니라 setStyle(베이스맵 전환)에도 재발화한다. 새
   // 스타일의 레이어는 항상 visibility 기본값(visible)으로 열리므로, 현재 overlays
   // 상태를 다시 적용해야 꺼둔 오버레이가 베이스맵 전환 후 되살아나지 않는다.
-  // isStyleLoaded()+once('load') 대신 on을 쓰는 이유는 use-search-map-layers.ts와
-  // 동일(StrictMode 이중 마운트 시 이미 지나간 이벤트를 놓치는 문제 방지).
+  //
+  // map.isStyleLoaded() 폴백은 쓰지 않는다 — use-search-map-layers.ts에서 실측으로 확인한
+  // 버그와 같은 패턴이다. isStyleLoaded()는 스타일 구조뿐 아니라 뷰포트 타일 로딩까지
+  // 포함하는데(MapLibre Style.loaded()), 'style.load'는 구조 로드 시점에 한 번만
+  // 발화하고 다시 오지 않는다. 이 effect가 커밋되는 시점에 'style.load'가 이미 지나갔고
+  // 타일이 아직 안 실렸다면 그 폴백은 false를 반환하고, 이후 리스너는 다시 안 올 이벤트를
+  // 기다리게 된다. 'idle'(카메라가 멈추고 타일이 전부 로드된 뒤 매번 재발화, 1회성 아님)로
+  // 자가 치유한다 — applyOverlayVisibility는 같은 값으로 다시 불러도 안전(멱등)하므로
+  // search 쪽과 달리 별도 가드 없이 그냥 호출한다.
   useEffect(() => {
     const apply = () => {
       for (const id of MAP_OVERLAY_IDS) {
         applyOverlayVisibility(map, id, overlays[id]);
       }
     };
-    if (map.isStyleLoaded()) apply();
     map.on("style.load", apply);
+    map.on("idle", apply);
     return () => {
       map.off("style.load", apply);
+      map.off("idle", apply);
     };
   }, [map, overlays]);
 

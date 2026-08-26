@@ -16,7 +16,7 @@ import {
   ErrorEvent,
 } from "maplibre-gl";
 
-import { isVWorldVectorTileUrl } from "@/lib/vworld/config";
+import { isVWorldPoiTileUrl } from "@/lib/vworld/config";
 import { BASEMAPS, resolveBasemapId } from "@/lib/map/basemaps";
 import { migrateLegacyHash, readHashParam } from "@/lib/map/hash-state";
 import { attachClickRouter } from "@/lib/map/click-router";
@@ -38,9 +38,11 @@ const INITIAL_VIEW_ZOOM = 6;
 const REVERSE_PROTOCOL = "reverse";
 
 /**
- * V-World 벡터타일 응답을 가로채 레이어 이름을 전부 "poi"로 바꿔 다시 인코딩한다.
+ * V-World POI 벡터타일 응답을 가로채 레이어 이름을 전부 "poi"로 바꿔 다시 인코딩한다.
  * V-World는 타일마다 레이어 이름이 제각각인데 스타일(data/poi-layers.json)은 단일
- * source-layer를 기대하기 때문이다.
+ * source-layer를 기대하기 때문이다. POI 타일에만 적용된다(isVWorldPoiTileUrl) —
+ * traffic 타일은 레이어명(vl_ex_hwrdcenl_l_0612 …) 자체가 스타일 키라 이 프로토콜을
+ * 타면 안 된다.
  */
 function registerReverseProtocol(): void {
   addProtocol(REVERSE_PROTOCOL, async (params) => {
@@ -68,7 +70,17 @@ function registerReverseProtocol(): void {
         };
         return renamedTile;
       })
-      .then((tile) => fromVectorTileJs(tile).buffer)
+      .then((tile) => {
+        // fromVectorTileJs는 pbf의 finish() 결과인 "길이가 맞춰진" Uint8Array를 준다.
+        // 여기에 .buffer를 그대로 쓰면 pbf가 2의 거듭제곱으로 키워 둔 **용량 전체**가
+        // 넘어가 실데이터 뒤에 쓰레기 바이트가 붙는다(실측: POI z14 타일 1,286B →
+        // .buffer 2,048B, 꼬리 762B). 뷰를 잘라 정확한 크기의 ArrayBuffer를 넘긴다.
+        const encoded = fromVectorTileJs(tile);
+        return encoded.buffer.slice(
+          encoded.byteOffset,
+          encoded.byteOffset + encoded.byteLength,
+        );
+      })
       .then((data) => ({ data }));
   });
 }
@@ -115,7 +127,7 @@ export default function VWorldMap({
     });
 
     map.setTransformRequest((url, resourceType) => {
-      if (isVWorldVectorTileUrl(url) && resourceType === "Tile") {
+      if (isVWorldPoiTileUrl(url) && resourceType === "Tile") {
         return { url: REVERSE_PROTOCOL + "://" + url };
       }
       return undefined;
@@ -147,7 +159,7 @@ export default function VWorldMap({
 
     // setStyle(베이스맵 전환) 시작 시점. 'styledataloading'은 Style.loadURL/loadJSON
     // 진입에서만 발화하고 addLayer/addSource로는 발화하지 않는다. 여기서 false로 내려야
-    // useDataLayers가 옛 스타일이 살아 있는 동안 dl-* 레이어를 정리하고, 이어지는
+    // useLayerStack이 옛 스타일이 살아 있는 동안 dl-* 레이어를 정리하고, 이어지는
     // 'style.load'에서 새 스타일에 다시 붙인다(lib/map/layer-lifecycle.ts의 try/catch가
     // 전환 도중 예외를 방어하지만, 이 순서 덕분에 teardown이 항상 유효한 스타일 위에서 일어난다).
     map.on("styledataloading", () => setStyleReady(false));

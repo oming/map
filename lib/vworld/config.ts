@@ -40,9 +40,16 @@ export function getVWorldRasterTileUrl(layer: "Satellite" | "Hybrid"): string {
   return `${VWORLD_API_BASE}/req/wmts/1.0.0/${VWORLD_API_KEY}/${layer}/{z}/{y}/{x}.${ext}`;
 }
 
-/** setTransformRequest에서 getTile 요청을 reverse:// 프로토콜로 우회시킬 때 쓰는 URL 판별 */
-export function isVWorldVectorTileUrl(url: string): boolean {
-  return url.startsWith(VWORLD_TILE_PATH);
+const VWORLD_POI_TILE_PREFIX = `${VWORLD_TILE_PATH}${VWORLD_API_KEY}/${VWORLD_VECTOR_LAYERS.poi}/`;
+
+/**
+ * setTransformRequest에서 getTile 요청을 reverse:// 프로토콜로 우회시킬 때 쓰는 URL 판별.
+ * POI 타일만 대상이다 — POI는 타일마다 레이어명이 제각각(mv_vctl_poi_15 등)이라 단일
+ * source-layer로 정규화해야 하지만, traffic 타일은 레이어명(vl_ex_hwrdcenl_l_0612 …)
+ * 자체가 스타일이 참조하는 키라 절대 이름을 바꾸면 안 된다.
+ */
+export function isVWorldPoiTileUrl(url: string): boolean {
+  return url.startsWith(VWORLD_POI_TILE_PREFIX);
 }
 
 /** V-World 주소/장소 검색(search) API 엔드포인트 */

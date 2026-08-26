@@ -16,6 +16,23 @@ export type VWorldVectorLayer = keyof typeof VWORLD_VECTOR_LAYERS;
 export const VWORLD_VECTOR_MIN_ZOOM = 6;
 export const VWORLD_VECTOR_MAX_ZOOM = 19;
 
+/**
+ * traffic 타일은 z9부터만 존재한다 — POI와 다르다.
+ *
+ * getTile 엔드포인트가 받아주는 tileMatrix 범위는 6~19(z5는 "tilematrix 파라미터의
+ * 값이 유효한 범위를 넘었습니다")지만, 그건 엔드포인트 공통 스펙이고 레이어별 보장이
+ * 아니다. 한국 전역(124.5~131.0E, 33.0~38.7N)을 타일 단위로 훑어 실측한 결과:
+ *
+ *   traffic  z6 0/4장,  z7 0/9장,  z8 0/36장,  z9 52/110장
+ *   poi      z6 4/4장,  z7 8/9장,  z8 22/36장, z9 54/110장
+ *
+ * z8 이하 traffic은 한 장도 없이 전부 FileNotFound("서비스 제공영역이 아닙니다")다.
+ * 같은 좌표로 POI가 정상 응답하므로 좌표계 문제가 아니라 V-World가 traffic 타일을
+ * z9부터만 만드는 것이다. minzoom을 6으로 두면 z6~8에서 매번 실패할 요청을 보내고,
+ * 200 + XML 에러 본문이 돌아와 PBF 파서가 헛돌게 된다.
+ */
+export const VWORLD_TRAFFIC_MIN_ZOOM = 9;
+
 const VWORLD_TILE_PATH = `${VWORLD_API_BASE}/req/wmts/vector/getTile/`;
 
 /** 벡터타일(.pbf) — {z}/{x}/{y} 순서, 직접 호출 (CORS 문제 없음 확인됨) */

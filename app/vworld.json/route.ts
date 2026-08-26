@@ -1,12 +1,17 @@
-import type { RasterSourceSpecification, StyleSpecification } from "maplibre-gl";
+import type {
+  RasterSourceSpecification,
+  StyleSpecification,
+} from "maplibre-gl";
 import { NextRequest, NextResponse } from "next/server";
 import { POI_LAYERS } from "@/lib/vworld/poi-layers";
+import { TRAFFIC_V2_LAYERS } from "@/lib/vworld/traffic-style";
 import {
   getVWorldRasterTileUrl,
   getVWorldVectorBackgroundUrl,
   getVWorldVectorTileUrl,
   VWORLD_RASTER_MAX_ZOOM,
   VWORLD_RASTER_MIN_ZOOM,
+  VWORLD_TRAFFIC_MIN_ZOOM,
   VWORLD_VECTOR_MAX_ZOOM,
   VWORLD_VECTOR_MIN_ZOOM,
 } from "@/lib/vworld/config";
@@ -51,9 +56,10 @@ export async function GET(request: NextRequest) {
     );
   }
 
-  const base = request.nextUrl.searchParams.get("base") === "satellite"
-    ? "satellite"
-    : "vector";
+  const base =
+    request.nextUrl.searchParams.get("base") === "satellite"
+      ? "satellite"
+      : "vector";
 
   const style: StyleSpecification = {
     version: 8,
@@ -71,7 +77,7 @@ export async function GET(request: NextRequest) {
       vworldTraffic: {
         type: "vector",
         tiles: [getVWorldVectorTileUrl("traffic")],
-        minzoom: VWORLD_VECTOR_MIN_ZOOM,
+        minzoom: VWORLD_TRAFFIC_MIN_ZOOM,
         maxzoom: VWORLD_VECTOR_MAX_ZOOM,
       },
       [SEA_LABELS_SOURCE_ID]: SEA_LABELS_SOURCE,
@@ -92,6 +98,9 @@ export async function GET(request: NextRequest) {
             }
           : {}),
       },
+      // 도로는 배경 맥락이라 바다 이름/POI보다 아래에 깔린다. 위성사진에는 도로가
+      // 없어서(항공사진일 뿐) 이 레이어가 없으면 위성 모드에서 길찾기가 안 된다.
+      ...TRAFFIC_V2_LAYERS,
       // 바다 이름은 배경 맥락이라 POI보다 아래에 깔린다.
       ...buildSeaLabelLayers(base === "satellite" ? "satellite" : "light"),
       ...POI_LAYERS,

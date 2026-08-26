@@ -16,8 +16,12 @@ import {
   subscribeHashChange,
   writeHashParam,
 } from "@/lib/map/hash-state";
+import { useMapOverlays } from "@/hooks/use-map-overlays";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Label } from "@/components/ui/label";
+import { Separator } from "@/components/ui/separator";
 import {
   Popover,
   PopoverContent,
@@ -37,6 +41,7 @@ export function BasemapSwitcher({
 }) {
   const [current, setCurrent] = useState<BasemapId>(initialId);
   const [open, setOpen] = useState(false);
+  const { overlays, toggle: toggleOverlay } = useMapOverlays(map, current);
 
   // 뒤로/앞으로가기, 북마크 진입으로 해시가 바뀌는 경우만 구독한다.
   // writeHashParam(replaceState)은 hashchange를 쏘지 않으므로 루프 없음.
@@ -125,6 +130,23 @@ export function BasemapSwitcher({
               </button>
             );
           })}
+        </div>
+        <Separator className="my-2" />
+        <div className="flex flex-col gap-2 px-1 pb-1">
+          <Label className="flex items-center gap-2 text-sm font-normal">
+            <Checkbox
+              checked={overlays.roads}
+              onCheckedChange={() => toggleOverlay("roads")}
+            />
+            도로
+          </Label>
+          <Label className="flex items-center gap-2 text-sm font-normal">
+            <Checkbox
+              checked={overlays.poi}
+              onCheckedChange={() => toggleOverlay("poi")}
+            />
+            장소
+          </Label>
         </div>
       </PopoverContent>
     </Popover>

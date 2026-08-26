@@ -3,8 +3,10 @@ import { NextResponse } from "next/server";
 import { OSM_STYLE } from "@/lib/map/osm-style";
 import { SLOT_OVERLAY_LAYER } from "@/lib/map/slot-overlay";
 import { POI_LAYERS } from "@/lib/vworld/poi-layers";
+import { TRAFFIC_V2_LAYERS } from "@/lib/vworld/traffic-style";
 import {
   getVWorldVectorTileUrl,
+  VWORLD_TRAFFIC_MIN_ZOOM,
   VWORLD_VECTOR_MAX_ZOOM,
   VWORLD_VECTOR_MIN_ZOOM,
 } from "@/lib/vworld/config";
@@ -14,6 +16,15 @@ import {
   SEA_LABELS_SOURCE,
   SEA_LABELS_SOURCE_ID,
 } from "@/lib/map/sea-labels";
+
+function spliceBeforeFirstSymbolLayer(
+  base: StyleSpecification["layers"],
+  toInsert: StyleSpecification["layers"],
+): StyleSpecification["layers"] {
+  const index = base.findIndex((layer) => layer.type === "symbol");
+  const at = index === -1 ? base.length : index;
+  return [...base.slice(0, at), ...toInsert, ...base.slice(at)];
+}
 
 export async function GET() {
   const style: StyleSpecification = {
@@ -37,10 +48,21 @@ export async function GET() {
         minzoom: VWORLD_VECTOR_MIN_ZOOM,
         maxzoom: VWORLD_VECTOR_MAX_ZOOM,
       },
+      // OSM(VersaTiles Shortbread)은 자체 도로가 있어 기본은 꺼두지만(toggle
+      // 기본값은 lib/map/map-overlays.ts), 사용자가 브이월드 도로 스타일로
+      // 통일해서 보고 싶을 수 있어 소스/레이어는 다른 베이스맵과 동일하게 싣는다.
+      vworldTraffic: {
+        type: "vector",
+        tiles: [getVWorldVectorTileUrl("traffic")],
+        minzoom: VWORLD_TRAFFIC_MIN_ZOOM,
+        maxzoom: VWORLD_VECTOR_MAX_ZOOM,
+      },
       [SEA_LABELS_SOURCE_ID]: SEA_LABELS_SOURCE,
     },
     layers: [
-      ...OSM_STYLE.layers,
+      // OSM 자체 라벨(place_labels 등, 전부 symbol)을 가리지 않도록 첫 symbol
+      // 레이어 앞에 끼워 넣는다 — OSM 도로/건물 폴리곤 위, 라벨 아래.
+      ...spliceBeforeFirstSymbolLayer(OSM_STYLE.layers, TRAFFIC_V2_LAYERS),
       // 바다 이름은 배경 맥락이라 POI보다 아래에 깔린다.
       ...buildSeaLabelLayers("light"),
       ...POI_LAYERS,

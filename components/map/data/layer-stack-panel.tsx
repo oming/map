@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type DragEvent } from "react";
-import { GripVertical, XIcon } from "lucide-react";
+import { ChevronDown, GripVertical, XIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
@@ -31,12 +31,10 @@ export function LayerStackPanel({
   onRemove: (id: string) => void;
   onClearAll: () => void;
 }) {
-  const [dragDisplayIndex, setDragDisplayIndex] = useState<number | null>(
-    null,
-  );
-  const [overDisplayIndex, setOverDisplayIndex] = useState<number | null>(
-    null,
-  );
+  const [dragDisplayIndex, setDragDisplayIndex] = useState<number | null>(null);
+  const [overDisplayIndex, setOverDisplayIndex] = useState<number | null>(null);
+  // 레이어가 늘어나면 패널이 지도를 크게 가리므로 헤더만 남기고 접을 수 있게 한다.
+  const [collapsed, setCollapsed] = useState(false);
 
   if (layers.length === 0) return null;
 
@@ -46,7 +44,10 @@ export function LayerStackPanel({
 
   const handleDrop = (targetDisplayIndex: number) => {
     if (dragDisplayIndex != null && dragDisplayIndex !== targetDisplayIndex) {
-      onReorder(toArrayIndex(dragDisplayIndex), toArrayIndex(targetDisplayIndex));
+      onReorder(
+        toArrayIndex(dragDisplayIndex),
+        toArrayIndex(targetDisplayIndex),
+      );
     }
     setDragDisplayIndex(null);
     setOverDisplayIndex(null);
@@ -55,9 +56,21 @@ export function LayerStackPanel({
   return (
     <div className="pointer-events-auto absolute bottom-[calc(9.5rem+env(safe-area-inset-bottom))] left-3 flex max-h-64 w-56 flex-col gap-1 overflow-y-auto rounded-lg border border-border bg-popover/95 p-1.5 shadow-lg supports-backdrop-filter:backdrop-blur-xs">
       <div className="flex items-center justify-between px-1">
-        <p className="text-xs font-medium text-muted-foreground">
+        <button
+          type="button"
+          onClick={() => setCollapsed((prev) => !prev)}
+          aria-expanded={!collapsed}
+          className="flex flex-1 items-center gap-1 text-xs font-medium text-muted-foreground"
+        >
+          <ChevronDown
+            className={cn(
+              "size-3.5 transition-transform",
+              collapsed && "-rotate-90",
+            )}
+          />
           표시 중인 레이어
-        </p>
+          <span className="tabular-nums">{layers.length}</span>
+        </button>
         <Button
           variant="ghost"
           size="xs"
@@ -67,50 +80,51 @@ export function LayerStackPanel({
           전체 닫기
         </Button>
       </div>
-      {displayOrder.map((layer, displayIndex) => (
-        <div
-          key={layer.id}
-          draggable
-          onDragStart={(event: DragEvent<HTMLDivElement>) => {
-            event.dataTransfer.effectAllowed = "move";
-            setDragDisplayIndex(displayIndex);
-          }}
-          onDragOver={(event: DragEvent<HTMLDivElement>) => {
-            event.preventDefault();
-            setOverDisplayIndex(displayIndex);
-          }}
-          onDrop={(event: DragEvent<HTMLDivElement>) => {
-            event.preventDefault();
-            handleDrop(displayIndex);
-          }}
-          onDragEnd={() => {
-            setDragDisplayIndex(null);
-            setOverDisplayIndex(null);
-          }}
-          className={cn(
-            "flex items-center gap-1.5 rounded-md px-1.5 py-1 text-sm",
-            overDisplayIndex === displayIndex &&
-              dragDisplayIndex !== displayIndex &&
-              "bg-accent",
-            dragDisplayIndex === displayIndex && "opacity-50",
-          )}
-        >
-          <GripVertical className="size-3.5 shrink-0 cursor-grab text-muted-foreground" />
-          <span
-            className="size-2 shrink-0 rounded-full"
-            style={{ backgroundColor: layer.color }}
-          />
-          <span className="flex-1 truncate">{layer.label}</span>
-          <Button
-            variant="ghost"
-            size="icon-xs"
-            onClick={() => onRemove(layer.id)}
-            aria-label={`${layer.label} 레이어 삭제`}
+      {!collapsed &&
+        displayOrder.map((layer, displayIndex) => (
+          <div
+            key={layer.id}
+            draggable
+            onDragStart={(event: DragEvent<HTMLDivElement>) => {
+              event.dataTransfer.effectAllowed = "move";
+              setDragDisplayIndex(displayIndex);
+            }}
+            onDragOver={(event: DragEvent<HTMLDivElement>) => {
+              event.preventDefault();
+              setOverDisplayIndex(displayIndex);
+            }}
+            onDrop={(event: DragEvent<HTMLDivElement>) => {
+              event.preventDefault();
+              handleDrop(displayIndex);
+            }}
+            onDragEnd={() => {
+              setDragDisplayIndex(null);
+              setOverDisplayIndex(null);
+            }}
+            className={cn(
+              "flex items-center gap-1.5 rounded-md px-1.5 py-1 text-sm",
+              overDisplayIndex === displayIndex &&
+                dragDisplayIndex !== displayIndex &&
+                "bg-accent",
+              dragDisplayIndex === displayIndex && "opacity-50",
+            )}
           >
-            <XIcon />
-          </Button>
-        </div>
-      ))}
+            <GripVertical className="size-3.5 shrink-0 cursor-grab text-muted-foreground" />
+            <span
+              className="size-2 shrink-0 rounded-full"
+              style={{ backgroundColor: layer.color }}
+            />
+            <span className="flex-1 truncate">{layer.label}</span>
+            <Button
+              variant="ghost"
+              size="icon-xs"
+              onClick={() => onRemove(layer.id)}
+              aria-label={`${layer.label} 레이어 삭제`}
+            >
+              <XIcon />
+            </Button>
+          </div>
+        ))}
     </div>
   );
 }

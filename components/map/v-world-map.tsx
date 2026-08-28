@@ -184,7 +184,7 @@ export default function VWorldMap({
 
   return (
     <MapContext.Provider value={{ map: mapInstance, styleReady }}>
-      <div ref={containerRef} style={{ width: "100%", height: "100%" }} />
+      <div ref={containerRef} className="w-full h-full" />
       {mapInstance &&
         createPortal(
           <div className="pointer-events-none absolute inset-0 z-[3]">

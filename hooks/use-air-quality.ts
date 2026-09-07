@@ -25,12 +25,25 @@ export function useAirQuality(center: MapCenter | null, enabled: boolean) {
         })}`
       : null;
 
-  const { data, error, isLoading } = useSWR<AirQualityResponse>(key, fetcher, {
-    keepPreviousData: true,
-    revalidateOnFocus: false,
-    // 측정이 정시 단위라 같은 좌표를 1시간 안에 다시 물어볼 이유가 없다.
-    dedupingInterval: 60 * 60 * 1000,
-  });
+  const { data, error, isLoading, isValidating, mutate } = useSWR<AirQualityResponse>(
+    key,
+    fetcher,
+    {
+      keepPreviousData: true,
+      revalidateOnFocus: false,
+      // 측정이 정시 단위라 같은 좌표를 1시간 안에 다시 물어볼 이유가 없다.
+      // 새로고침 버튼의 mutate()는 이 값과 무관하게 항상 다시 나간다.
+      dedupingInterval: 60 * 60 * 1000,
+    },
+  );
 
-  return { air: data?.air ?? null, isLoading, error };
+  return {
+    air: data?.air ?? null,
+    isLoading,
+    error,
+    refresh: () => {
+      void mutate();
+    },
+    isRefreshing: isValidating,
+  };
 }

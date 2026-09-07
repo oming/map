@@ -37,7 +37,9 @@ export function WeatherControl({ map }: { map: MaplibreMap }) {
   const center = useMapCenter(map);
   const zoomedIn = useMapZoomAtLeast(map, MIN_ZOOM);
   // 줌 아웃 상태에서는 키가 null이 돼 요청 자체가 나가지 않는다.
-  const { data, isLoading, refresh } = useWeather(zoomedIn ? center : null);
+  const { data, isLoading, refresh, isRefreshing } = useWeather(
+    zoomedIn ? center : null,
+  );
   const isMobile = useIsMobile();
   const [open, setOpen] = useState(false);
 
@@ -90,7 +92,13 @@ export function WeatherControl({ map }: { map: MaplibreMap }) {
   // (components/map/data/detail-sheet.tsx가 같은 이유로 그렇게 한다).
   const container = map.getContainer();
   const detail = (
-    <WeatherDetail data={data} center={center} open={open} onRefresh={refresh} />
+    <WeatherDetail
+      data={data}
+      center={center}
+      open={open}
+      onRefresh={refresh}
+      isRefreshing={isRefreshing}
+    />
   );
 
   if (isMobile) {

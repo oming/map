@@ -16,6 +16,8 @@ export interface UseWeatherResult {
   error: Error | undefined;
   /** 상세 팝업의 새로고침 버튼이 부른다. */
   refresh: () => void;
+  /** 재검증이 진행 중인지 — 새로고침 버튼의 스피너·disabled에 쓴다. */
+  isRefreshing: boolean;
 }
 
 /**
@@ -38,6 +40,7 @@ export function useWeather(
     data,
     error: swrError,
     isLoading,
+    isValidating,
     mutate,
   } = useSWR<WeatherResponse>(key, fetcher, {
     keepPreviousData: true,
@@ -55,5 +58,6 @@ export function useWeather(
     refresh: () => {
       void mutate();
     },
+    isRefreshing: isValidating,
   };
 }

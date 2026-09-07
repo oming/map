@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   ArrowUp,
   Droplets,
@@ -18,6 +18,7 @@ import { AIR_GRADE_LABEL } from "@/lib/airkorea/client";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Spinner } from "@/components/ui/spinner";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { WeatherIcon } from "./weather-icon";
 
@@ -44,6 +45,14 @@ const UPDATED_FORMAT = new Intl.DateTimeFormat("ko-KR", {
 });
 
 const WEEKDAY = ["일", "월", "화", "수", "목", "금", "토"];
+
+/**
+ * 새로고침 스피너를 최소한 이만큼은 보여 준다.
+ *
+ * 서버가 메모리 캐시로 30ms 만에 응답하면 스피너가 뜬 줄도 모르고, 기준 시각 텍스트는
+ * 기상청 발표 시각이라 정시에만 바뀐다 — 그래서 화면상 아무 일도 안 일어난 것처럼 보인다.
+ */
+const REFRESH_MIN_MS = 600;
 
 /** 출처 표기 — 공공누리 제1유형(출처표시) 조건이라 화면에 남겨야 한다. */
 const SOURCES: { label: string; href: string }[] = [
@@ -308,16 +317,38 @@ export function WeatherDetail({
   center,
   open,
   onRefresh,
+  isRefreshing,
 }: {
   data: WeatherResponse;
   center: MapCenter;
   /** 팝업이 열려 있을 때만 대기질을 부른다. */
   open: boolean;
   onRefresh: () => void;
+  isRefreshing: boolean;
 }) {
   const { location, current, sun, hourly, daily } = data;
-  const { air, isLoading: airLoading } = useAirQuality(center, open);
+  const {
+    air,
+    isLoading: airLoading,
+    refresh: refreshAir,
+    isRefreshing: airRefreshing,
+  } = useAirQuality(center, open);
   const [tab, setTab] = useState("hourly");
+
+  // 새로고침은 날씨와 대기질을 함께 갱신한다 — 팝업에 둘 다 떠 있다.
+  const [minDelay, setMinDelay] = useState(false);
+  const minDelayTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(minDelayTimer.current), []);
+
+  const busy = minDelay || isRefreshing || airRefreshing;
+
+  const handleRefresh = () => {
+    onRefresh();
+    refreshAir();
+    setMinDelay(true);
+    clearTimeout(minDelayTimer.current);
+    minDelayTimer.current = setTimeout(() => setMinDelay(false), REFRESH_MIN_MS);
+  };
 
   return (
     <div className="flex flex-col gap-3">
@@ -330,10 +361,12 @@ export function WeatherDetail({
         <Button
           variant="ghost"
           size="icon-xs"
-          onClick={onRefresh}
-          aria-label="날씨 새로고침"
+          onClick={handleRefresh}
+          disabled={busy}
+          aria-busy={busy}
+          aria-label={busy ? "날씨 새로고침 중" : "날씨 새로고침"}
         >
-          <RotateCw />
+          {busy ? <Spinner className="size-3" /> : <RotateCw />}
         </Button>
       </div>
 

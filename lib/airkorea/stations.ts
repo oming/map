@@ -9,12 +9,12 @@
  * tools/data-builder에 스크립트와 갱신 부담만 늘어난다.
  */
 
+import { unstable_cache } from "next/cache";
+
 const STATION_LIST_URL =
   "https://apis.data.go.kr/B552584/MsrstnInfoInqireSvc/getMsrstnList";
 
 const AIRKOREA_API_KEY = process.env.DATA_GO_KR_WEATHER_KEY ?? "";
-
-const CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 
 /**
  * 673개를 한 번에 받는 호출이라 정상일 때도 1.4초 걸린다(실측). 그래서 측정값 조회(3초)보다
@@ -41,10 +41,6 @@ interface RawStation {
   mangName?: string;
   addr?: string;
 }
-
-let cached: { stations: AirStation[]; expiresAt: number } | null = null;
-/** 동시 요청이 겹칠 때 상위 API를 여러 번 때리지 않도록 진행 중인 약속을 공유한다. */
-let inFlight: Promise<AirStation[]> | null = null;
 
 async function load(): Promise<AirStation[]> {
   const params = new URLSearchParams({
@@ -74,30 +70,31 @@ async function load(): Promise<AirStation[]> {
       addr: item.addr ?? "",
     });
   }
+  // 던져야 `unstable_cache`가 빈 목록을 캐시하지 않는다.
   if (stations.length === 0) throw new Error("측정소 목록이 비어 있습니다.");
   return stations;
 }
 
+/**
+ * 측정소는 신설·폐지 때나 바뀌므로 하루를 잡는다. 캐시 근거는 `lib/kma/client.ts`
+ * 상단 주석 참고.
+ *
+ * 예전에는 만료된 캐시를 실패 시 폴백으로 쓰는 로직을 손으로 들고 있었는데,
+ * `unstable_cache`가 stale-while-revalidate라 재검증이 실패하면 알아서 옛 값을 준다.
+ */
+const cachedStations = unstable_cache(load, ["airkorea-stations"], {
+  revalidate: 86400,
+});
+
 export async function getAirStations(): Promise<AirStation[]> {
   if (!AIRKOREA_API_KEY) return [];
-  if (cached && cached.expiresAt > Date.now()) return cached.stations;
-  if (inFlight) return inFlight;
 
-  inFlight = load()
-    .then((stations) => {
-      cached = { stations, expiresAt: Date.now() + CACHE_TTL_MS };
-      return stations;
-    })
-    .catch((err) => {
-      console.error("[airkorea] 측정소 목록 조회 실패:", err);
-      // 만료된 캐시라도 있으면 그걸 쓴다 — 좌표표는 오래돼도 유효하다.
-      return cached?.stations ?? [];
-    })
-    .finally(() => {
-      inFlight = null;
-    });
-
-  return inFlight;
+  try {
+    return await cachedStations();
+  } catch (err) {
+    console.error("[airkorea] 측정소 목록 조회 실패:", err);
+    return [];
+  }
 }
 
 /** 경도 1도는 위도 1도보다 짧다. 한국 위도대(약 36°)의 cos 보정값. */

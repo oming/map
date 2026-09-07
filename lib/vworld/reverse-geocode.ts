@@ -1,3 +1,5 @@
+import { unstable_cache } from "next/cache";
+
 import {
   VWORLD_API_KEY,
   VWORLD_DOMAIN,
@@ -55,18 +57,14 @@ function toParts(structure: VWorldAddressStructure): string[] {
 }
 
 /**
- * 좌표 → 행정구역명. 바다·국외처럼 주소가 없는 지점(NOT_FOUND)과 호출 실패는 모두
- * null로 돌려준다 — 지도 이동마다 호출되는 경로라 여기서 throw하면 날씨까지 같이 죽는다.
+ * 좌표 → 행정구역명. 실패하면 **던진다** — `unstable_cache`가 감싸고 있어서, 삼키면
+ * 실패한 결과가 캐시에 눌러앉는다. 바다·국외(NOT_FOUND)는 실패가 아니라 정상적인
+ * 결과이므로 null을 돌려주고 그대로 캐시한다.
  */
-export async function reverseGeocode(
+async function loadAddress(
   lng: number,
   lat: number,
 ): Promise<ReverseGeocodeResult | null> {
-  if (!VWORLD_API_KEY) {
-    console.warn("[reverse-geocode] NEXT_PUBLIC_VWORLD_API_KEY가 설정되지 않았습니다.");
-    return null;
-  }
-
   const params = new URLSearchParams({
     service: "address",
     request: "getAddress",
@@ -79,24 +77,17 @@ export async function reverseGeocode(
     ...(VWORLD_DOMAIN ? { domain: VWORLD_DOMAIN } : {}),
   });
 
-  let body: VWorldReverseGeocodeResponse;
-  try {
-    const res = await fetch(`${getVWorldReverseGeocodeUrl()}?${params}`);
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    body = await res.json();
-  } catch (err) {
-    console.error("[reverse-geocode] 요청 실패:", err);
-    return null;
-  }
+  const res = await fetch(`${getVWorldReverseGeocodeUrl()}?${params}`);
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const body: VWorldReverseGeocodeResponse = await res.json();
 
   const status = body.response?.status;
-  if (status !== "OK") {
-    // NOT_FOUND(바다·국외)는 정상적인 결과라 로그를 남기지 않는다.
-    if (status === "ERROR") {
-      console.error("[reverse-geocode] vworld error:", body.response?.error);
-    }
-    return null;
+  if (status === "ERROR") {
+    const error = body.response?.error;
+    throw new Error(`vworld ${error?.code ?? "?"} ${error?.text ?? ""}`.trim());
   }
+  // NOT_FOUND(바다·국외)는 정상적인 결과다 — 캐시해도 된다.
+  if (status !== "OK") return null;
 
   const structure = body.response?.result?.[0]?.structure;
   if (!structure) return null;
@@ -105,4 +96,47 @@ export async function reverseGeocode(
   if (parts.length === 0) return null;
 
   return { label: parts.join(" "), parts };
+}
+
+/**
+ * 행정구역 경계는 개편 때나 바뀌므로 하루를 잡는다. 캐시 근거는 `lib/kma/client.ts`
+ * 상단 주석 참고(왜 fetch revalidate가 아니라 unstable_cache인지).
+ */
+const REVALIDATE_SECONDS = 86400;
+
+/** 캐시 키는 keyParts + 인자다. 그래서 좌표를 반올림해 **넘기기 전에** 키를 안정시킨다. */
+const cachedAddress = unstable_cache(loadAddress, ["vworld-address"], {
+  revalidate: REVALIDATE_SECONDS,
+});
+
+/** 소수점 3자리 ≈ 100m. `hooks/use-map-center.ts`가 쓰는 정밀도와 맞춘다. */
+const COORD_PRECISION = 1000;
+
+function round(value: number): number {
+  return Math.round(value * COORD_PRECISION) / COORD_PRECISION;
+}
+
+/**
+ * 좌표 → 행정구역명. 바다·국외처럼 주소가 없는 지점(NOT_FOUND)과 호출 실패는 모두
+ * null로 돌려준다 — 지도 이동마다 호출되는 경로라 여기서 throw하면 날씨까지 같이 죽는다.
+ *
+ * ⚠️ 좌표를 반올림해서 캐시 함수에 넘기는 게 중요하다. 클라이언트는 이미 3자리로 보내지만
+ * `/api/weather`는 공개 엔드포인트라 `lat=37.3000001` 같은 요청이 들어오면 캐시 키가
+ * 매번 갈려 상위 쿼터가 그대로 샌다.
+ */
+export async function reverseGeocode(
+  lng: number,
+  lat: number,
+): Promise<ReverseGeocodeResult | null> {
+  if (!VWORLD_API_KEY) {
+    console.warn("[reverse-geocode] NEXT_PUBLIC_VWORLD_API_KEY가 설정되지 않았습니다.");
+    return null;
+  }
+
+  try {
+    return await cachedAddress(round(lng), round(lat));
+  } catch (err) {
+    console.error("[reverse-geocode] 요청 실패:", err);
+    return null;
+  }
 }

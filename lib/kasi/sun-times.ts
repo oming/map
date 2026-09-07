@@ -11,6 +11,8 @@
  * 기상청 날씨누리 "일출 06:05 / 일몰 18:57"과 일치.
  */
 
+import { unstable_cache } from "next/cache";
+
 const KASI_URL =
   "https://apis.data.go.kr/B090041/openapi/service/RiseSetInfoService/getLCRiseSetInfo";
 
@@ -24,9 +26,6 @@ export interface SunTimes {
   sunrise: string;
   sunset: string;
 }
-
-const cache = new Map<string, SunTimes | null>();
-const CACHE_MAX_ENTRIES = 200;
 
 function extract(xml: string, tag: string): string | null {
   return new RegExp(`<${tag}>([^<]*)</${tag}>`).exec(xml)?.[1]?.trim() ?? null;
@@ -42,6 +41,59 @@ function parseHhmm(raw: string | null): { min: number; text: string } | null {
 }
 
 /**
+ * 실패하면 **던진다** — `unstable_cache`가 감싸고 있어서 삼키면 실패가 캐시된다.
+ * 반대로 백야·관측불가로 값이 비는 건 정상적인 결과라 null을 돌려주고 캐시한다.
+ */
+async function loadSunTimes(
+  lng: number,
+  lat: number,
+  yyyymmdd: string,
+): Promise<SunTimes | null> {
+  const params = new URLSearchParams({
+    serviceKey: KASI_API_KEY,
+    locdate: yyyymmdd,
+    longitude: String(lng),
+    latitude: String(lat),
+    dnYn: "Y",
+  });
+  const res = await fetch(`${KASI_URL}?${params}`);
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const xml = await res.text();
+
+  const resultCode = extract(xml, "resultCode");
+  if (resultCode != null && Number(resultCode) !== 0) {
+    throw new Error(`resultCode ${resultCode} ${extract(xml, "resultMsg") ?? ""}`.trim());
+  }
+
+  const sunrise = parseHhmm(extract(xml, "sunrise"));
+  const sunset = parseHhmm(extract(xml, "sunset"));
+  // 백야/극야가 아니어도 관측 불가로 빈 값이 오는 경우가 있어 둘 다 있을 때만 인정한다.
+  if (!sunrise || !sunset) return null;
+
+  return {
+    sunriseMin: sunrise.min,
+    sunsetMin: sunset.min,
+    sunrise: sunrise.text,
+    sunset: sunset.text,
+  };
+}
+
+/** 날짜가 키에 들어 있어 내용이 불변이다. 캐시 근거는 `lib/kma/client.ts` 상단 주석 참고. */
+const cachedSunTimes = unstable_cache(loadSunTimes, ["kasi-sun-times"], {
+  revalidate: 86400,
+});
+
+/**
+ * 일출몰은 좌표가 조금 달라도 사실상 같으므로 소수점 2자리(약 1km)로 뭉갠다.
+ * `unstable_cache`가 인자를 그대로 캐시 키로 쓰기 때문에 **넘기기 전에** 잘라야 한다.
+ */
+const COORD_PRECISION = 100;
+
+function round(value: number): number {
+  return Math.round(value * COORD_PRECISION) / COORD_PRECISION;
+}
+
+/**
  * @param yyyymmdd KST 기준 날짜
  * @returns 실패하면 null — 호출부는 시각 기반 폴백으로 낮/밤을 판정하면 된다.
  */
@@ -52,52 +104,10 @@ export async function fetchSunTimes(
 ): Promise<SunTimes | null> {
   if (!KASI_API_KEY) return null;
 
-  // 일출몰은 하루 한 번만 바뀌고 좌표가 조금 달라도 같으므로 캐시 적중률이 매우 높다.
-  const key = `${yyyymmdd}:${lng.toFixed(2)}:${lat.toFixed(2)}`;
-  const cached = cache.get(key);
-  if (cached !== undefined) return cached;
-
-  let xml: string;
   try {
-    const params = new URLSearchParams({
-      serviceKey: KASI_API_KEY,
-      locdate: yyyymmdd,
-      longitude: String(lng),
-      latitude: String(lat),
-      dnYn: "Y",
-    });
-    const res = await fetch(`${KASI_URL}?${params}`);
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    xml = await res.text();
+    return await cachedSunTimes(round(lng), round(lat), yyyymmdd);
   } catch (err) {
     console.error("[sun-times] 요청 실패:", err);
     return null;
   }
-
-  const resultCode = extract(xml, "resultCode");
-  if (resultCode != null && Number(resultCode) !== 0) {
-    console.error("[sun-times] resultCode", resultCode, extract(xml, "resultMsg"));
-    return null;
-  }
-
-  const sunrise = parseHhmm(extract(xml, "sunrise"));
-  const sunset = parseHhmm(extract(xml, "sunset"));
-  // 백야/극야가 아니어도 관측 불가로 빈 값이 오는 경우가 있어 둘 다 있을 때만 인정한다.
-  const value: SunTimes | null =
-    sunrise && sunset
-      ? {
-          sunriseMin: sunrise.min,
-          sunsetMin: sunset.min,
-          sunrise: sunrise.text,
-          sunset: sunset.text,
-        }
-      : null;
-
-  cache.set(key, value);
-  while (cache.size > CACHE_MAX_ENTRIES) {
-    const oldest = cache.keys().next().value;
-    if (oldest === undefined) break;
-    cache.delete(oldest);
-  }
-  return value;
 }

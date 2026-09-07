@@ -1,3 +1,5 @@
+import { unstable_cache } from "next/cache";
+
 import {
   getAirStations,
   rankNearbyStations,
@@ -18,9 +20,11 @@ import {
 const BASE = "https://apis.data.go.kr/B552584/ArpltnInforInqireSvc";
 const AIRKOREA_API_KEY = process.env.DATA_GO_KR_WEATHER_KEY ?? "";
 
-/** 측정이 정시 단위라 1시간이면 충분하다. */
-const CACHE_TTL_MS = 60 * 60 * 1000;
-const CACHE_MAX_ENTRIES = 40;
+/**
+ * 측정이 정시 단위라 30분이면 충분하다. 캐시 키가 시도명(17개)뿐이라 짧게 잡아도
+ * 호출량이 늘지 않는다. 캐시 근거는 `lib/kma/client.ts` 상단 주석 참고.
+ */
+const REVALIDATE_SECONDS = 1800;
 
 /**
  * 상위 API가 간헐적으로 **10초를 끌다가 HTTP 504(`05 SERVICETIMEOUT_ERROR`)** 를 낸다
@@ -98,12 +102,6 @@ function num(raw: string | undefined): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
-interface CacheEntry {
-  rows: RawMeasurement[];
-  expiresAt: number;
-}
-const cache = new Map<string, CacheEntry>();
-
 /**
  * 실패가 세 가지 모양으로 온다. 셋 다 throw로 모아야 위쪽에서 "호출 실패"와
  * "정상 응답인데 데이터 없음"을 구분할 수 있다:
@@ -153,63 +151,68 @@ function rowsOf(body: unknown): RawMeasurement[] {
 }
 
 /**
- * 실패하면 재시도하지 않고 null을 돌려준다.
+ * 재시도하지 않는다.
  *
  * 예전엔 지수 백오프로 3회 재시도했는데, 위 타임아웃 주석의 504가 재시도마다 3초씩
- * 잡아먹어 오히려 체감이 나빠졌다. 이 API의 산발적 실패는 다음 조회(1시간 캐시)나
- * 팝업 재열기로 자연히 복구되는 성격이라 한 번만 시도한다.
+ * 잡아먹어 오히려 체감이 나빠졌다. 이 API의 산발적 실패는 다음 조회나 팝업 재열기로
+ * 자연히 복구되는 성격이라 한 번만 시도한다.
+ *
+ * 여기서 던지는 게 중요하다 — `unstable_cache`가 감싸고 있어서, 삼키면 실패한 결과가
+ * 캐시에 눌러앉는다(실제로 그 버그를 겪었다: 05 에러 봉투가 빈 배열로 해석돼 1시간 동안
+ * 멀쩡한 지역의 대기질이 사라졌다).
  */
-async function tryCall<T>(fn: () => Promise<T>, label: string): Promise<T | null> {
+
+async function loadSidoRows(sidoName: string): Promise<RawMeasurement[]> {
+  const params = new URLSearchParams({
+    serviceKey: AIRKOREA_API_KEY,
+    returnType: "json",
+    numOfRows: "300",
+    pageNo: "1",
+    sidoName,
+    ver: "1.3",
+  });
+  return rowsOf(await callJson("getCtprvnRltmMesureDnsty", params));
+}
+
+const cachedSidoRows = unstable_cache(loadSidoRows, ["airkorea-sido"], {
+  revalidate: REVALIDATE_SECONDS,
+});
+
+/** @returns 호출 자체가 실패하면 null. 응답이 정상인데 비어 있는 경우(광주·전남 실측)와 구분한다. */
+async function fetchSidoRows(sidoName: string): Promise<RawMeasurement[] | null> {
   try {
-    return await fn();
+    return await cachedSidoRows(sidoName);
   } catch (err) {
-    console.error(`[airkorea] ${label} 실패:`, err);
+    console.error(`[airkorea] 시도별 조회(${sidoName}) 실패:`, err);
     return null;
   }
 }
 
-/** @returns 호출 자체가 실패하면 null. 응답이 정상인데 비어 있는 경우(광주·전남 실측)와 구분한다. */
-async function fetchSidoRows(sidoName: string): Promise<RawMeasurement[] | null> {
-  const hit = cache.get(sidoName);
-  if (hit && hit.expiresAt > Date.now()) return hit.rows;
-
-  const rows = await tryCall(async () => {
-    const params = new URLSearchParams({
-      serviceKey: AIRKOREA_API_KEY,
-      returnType: "json",
-      numOfRows: "300",
-      pageNo: "1",
-      sidoName,
-      ver: "1.3",
-    });
-    return rowsOf(await callJson("getCtprvnRltmMesureDnsty", params));
-  }, `시도별 조회(${sidoName})`);
-
-  if (!rows) return null;
-  cache.set(sidoName, { rows, expiresAt: Date.now() + CACHE_TTL_MS });
-  while (cache.size > CACHE_MAX_ENTRIES) {
-    const oldest = cache.keys().next().value;
-    if (oldest === undefined) break;
-    cache.delete(oldest);
-  }
-  return rows;
+async function loadStationRow(name: string): Promise<RawMeasurement | null> {
+  const params = new URLSearchParams({
+    serviceKey: AIRKOREA_API_KEY,
+    returnType: "json",
+    numOfRows: "1",
+    pageNo: "1",
+    stationName: name,
+    dataTerm: "DAILY",
+    ver: "1.3",
+  });
+  return rowsOf(await callJson("getMsrstnAcctoRltmMesureDnsty", params))[0] ?? null;
 }
+
+const cachedStationRow = unstable_cache(loadStationRow, ["airkorea-station"], {
+  revalidate: REVALIDATE_SECONDS,
+});
 
 /** 시도별 응답이 **정상인데 그 측정소가 없을 때** 쓰는 단건 폴백. */
 async function fetchStationRow(name: string): Promise<RawMeasurement | null> {
-  const rows = await tryCall(async () => {
-    const params = new URLSearchParams({
-      serviceKey: AIRKOREA_API_KEY,
-      returnType: "json",
-      numOfRows: "1",
-      pageNo: "1",
-      stationName: name,
-      dataTerm: "DAILY",
-      ver: "1.3",
-    });
-    return rowsOf(await callJson("getMsrstnAcctoRltmMesureDnsty", params));
-  }, `측정소 조회(${name})`);
-  return rows?.[0] ?? null;
+  try {
+    return await cachedStationRow(name);
+  } catch (err) {
+    console.error(`[airkorea] 측정소 조회(${name}) 실패:`, err);
+    return null;
+  }
 }
 
 function toAirQuality(

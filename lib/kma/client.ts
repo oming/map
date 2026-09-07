@@ -1,3 +1,5 @@
+import { unstable_cache } from "next/cache";
+
 import type { KmaBase } from "@/lib/kma/base-time";
 
 /**
@@ -62,52 +64,33 @@ export class KmaError extends Error {
  * 캐시
  *
  * 상위 API가 개발계정 기준 10,000건/일이라 5km 격자 단위로 응답을 재사용한다.
- * HTTP Cache-Control은 쓰지 않는다 — `.claude/plans/remove-http-cache.md`가 이
- * 저장소의 HTTP 캐시를 의도적으로 전부 걷어냈고, 여기서 필요한 건 브라우저 캐시가
- * 아니라 상위 쿼터 보호이기 때문이다.
+ *
+ * **왜 `unstable_cache`인가** (16에서 `use cache`로 대체됐다는 딱지가 붙어 있지만
+ * 지금은 이게 맞다 — 다음 사람이 "고치지" 않도록 근거를 남긴다):
+ *
+ *   1. `fetch`에 `next: { revalidate }`를 거는 방식은 **못 쓴다.** Next는 HTTP 200만
+ *      캐시하는데(`next/dist/server/lib/patch-fetch.js`), 이 API들은 실패를 200 + 정상
+ *      본문으로 준다(`22 일일 제한 초과`, `03 NODATA`). 에러가 그대로 캐시에 눌러앉는다.
+ *   2. `use cache`는 `cacheComponents: true`가 필요한 대규모 마이그레이션인 데다
+ *      **기본이 in-memory**라(영속 캐시는 `use cache: remote`) 인스턴스를 넘지 못한다.
+ *      모듈 레벨 Map을 쓰던 예전과 같은 한계다.
+ *   3. `unstable_cache`는 "across requests and deployments" 영속 캐시이고, 감싼 함수가
+ *      **throw하면 아무것도 캐시하지 않는다.** 그래서 `callKma`가 에러 코드마다 던지는
+ *      지금 구조가 그대로 "검증된 응답만 캐시"가 된다.
+ *
+ * HTTP Cache-Control은 여전히 안 쓴다 — `.claude/plans/remove-http-cache.md`가 이
+ * 저장소의 브라우저 캐시를 의도적으로 전부 걷어냈고, 여기서 필요한 건 상위 쿼터 보호다.
+ *
+ * **revalidate는 신선도 조절기가 아니라 저장 수명 상한이다.** 발표 시각(base stamp)이
+ * 캐시 키에 들어 있어서 새 발표가 나오면 키 자체가 바뀐다. 진짜 TTL이 필요한 건
+ * 초단기실황 하나뿐이다 — base가 HH00인데 같은 시각 안에서도 10분마다 갱신되기 때문이다.
  * ------------------------------------------------------------------ */
 
-interface CacheEntry {
-  items: KmaItem[];
-  /** null이면 만료 없음(예보 2종 — base stamp가 곧 버전이라 내용이 안 바뀐다). */
-  expiresAt: number | null;
-}
-
-const CACHE_MAX_ENTRIES = 200;
-
-/**
- * 초단기실황만 TTL이 필요하다 — 같은 base 시각(HH00) 안에서도 10분마다 최신 관측으로
- * 갱신되기 때문에 base stamp만으로는 새 값을 못 받는다. 예보 2종은 base stamp가 바뀌기
- * 전까지 내용이 고정이라 만료가 없다.
- */
-const NCST_TTL_MS = 10 * 60 * 1000;
-
-const cache = new Map<string, CacheEntry>();
-
-function readCache(key: string): KmaItem[] | null {
-  const hit = cache.get(key);
-  if (!hit) return null;
-  if (hit.expiresAt != null && hit.expiresAt < Date.now()) {
-    cache.delete(key);
-    return null;
-  }
-  // Map은 삽입 순서를 유지하므로, 다시 넣어 LRU의 "최근 사용"으로 올린다.
-  cache.delete(key);
-  cache.set(key, hit);
-  return hit.items;
-}
-
-function writeCache(key: string, items: KmaItem[], ttlMs: number | null): void {
-  cache.set(key, {
-    items,
-    expiresAt: ttlMs == null ? null : Date.now() + ttlMs,
-  });
-  while (cache.size > CACHE_MAX_ENTRIES) {
-    const oldest = cache.keys().next().value;
-    if (oldest === undefined) break;
-    cache.delete(oldest);
-  }
-}
+const REVALIDATE_SECONDS: Record<KmaOperation, number> = {
+  getUltraSrtNcst: 600, // 같은 정시 안에서도 10분마다 최신 관측으로 바뀐다
+  getUltraSrtFcst: 3600, // HH30 발표. 내용은 불변이라 키가 먼저 바뀐다
+  getVilageFcst: 21600, // 3시간 간격 8회 발표. 내용 불변
+};
 
 /* ------------------------------------------------------------------ */
 
@@ -125,7 +108,7 @@ function extractItems(body: KmaEnvelope["response"]): KmaItem[] {
   return items.item ?? [];
 }
 
-export async function fetchKma(
+async function callKma(
   operation: KmaOperation,
   { nx, ny }: { nx: number; ny: number },
   { baseDate, baseTime }: KmaBase,
@@ -133,10 +116,6 @@ export async function fetchKma(
   if (!KMA_API_KEY) {
     throw new KmaError("NO_KEY", "DATA_GO_KR_WEATHER_KEY가 설정되지 않았습니다.");
   }
-
-  const cacheKey = `${operation}:${nx}:${ny}:${baseDate}${baseTime}`;
-  const cached = readCache(cacheKey);
-  if (cached) return cached;
 
   const params = new URLSearchParams({
     serviceKey: KMA_API_KEY,
@@ -179,11 +158,41 @@ export async function fetchKma(
     );
   }
 
-  const items = extractItems(envelope.response);
-  writeCache(
-    cacheKey,
-    items,
-    operation === "getUltraSrtNcst" ? NCST_TTL_MS : null,
-  );
-  return items;
+  return extractItems(envelope.response);
+}
+
+/**
+ * 오퍼레이션마다 래퍼가 따로 필요하다 — `revalidate`가 래퍼를 만들 때 고정되기 때문이다.
+ * 캐시 키는 keyParts + **인자 전체**(operation, nx, ny, baseDate, baseTime)로 만들어진다.
+ * 같은 함수를 세 번 감싸므로 keyParts에 오퍼레이션명을 넣어 갈라 준다.
+ */
+const CACHED: Record<
+  KmaOperation,
+  (
+    operation: KmaOperation,
+    grid: { nx: number; ny: number },
+    base: KmaBase,
+  ) => Promise<KmaItem[]>
+> = {
+  getUltraSrtNcst: unstable_cache(callKma, ["kma", "getUltraSrtNcst"], {
+    revalidate: REVALIDATE_SECONDS.getUltraSrtNcst,
+  }),
+  getUltraSrtFcst: unstable_cache(callKma, ["kma", "getUltraSrtFcst"], {
+    revalidate: REVALIDATE_SECONDS.getUltraSrtFcst,
+  }),
+  getVilageFcst: unstable_cache(callKma, ["kma", "getVilageFcst"], {
+    revalidate: REVALIDATE_SECONDS.getVilageFcst,
+  }),
+};
+
+/**
+ * 실패하면 `KmaError`를 던진다 — 삼키지 않는 게 중요하다. 던져야 캐시가 안 되고,
+ * 호출부(`app/api/weather/route.ts`)는 이미 `Promise.allSettled`로 받고 있다.
+ */
+export function fetchKma(
+  operation: KmaOperation,
+  grid: { nx: number; ny: number },
+  base: KmaBase,
+): Promise<KmaItem[]> {
+  return CACHED[operation](operation, grid, base);
 }

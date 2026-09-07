@@ -23,6 +23,7 @@ import { attachClickRouter } from "@/lib/map/click-router";
 
 import { Search } from "./search";
 import { BasemapSwitcher } from "./basemap/switcher";
+import { WeatherControl } from "./weather";
 import { ReactControl } from "./react-control";
 import { MapContext } from "./map-context";
 
@@ -133,7 +134,9 @@ export default function VWorldMap({
       return undefined;
     });
 
-    // NavigationControl보다 먼저 등록해 top-right 컨트롤 스택 최상단에 오게 한다.
+    // top-right 컨트롤은 등록 순서대로 위에서 아래로 쌓인다. 날씨 칩은 가로로 넓어
+    // 아이콘 버튼들 사이에 끼면 스택이 어긋나므로 맨 위에 둔다.
+    map.addControl(new ReactControl(WeatherControl, {}), "top-right");
     map.addControl(
       new ReactControl(BasemapSwitcher, { initialId: initialBasemapId }),
       "top-right",

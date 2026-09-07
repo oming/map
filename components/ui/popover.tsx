@@ -19,14 +19,19 @@ function PopoverContent({
   alignOffset = 0,
   side = "bottom",
   sideOffset = 4,
+  container,
   ...props
 }: PopoverPrimitive.Popup.Props &
   Pick<
     PopoverPrimitive.Positioner.Props,
     "align" | "alignOffset" | "side" | "sideOffset"
-  >) {
+  > & {
+  /** FullscreenControl은 맵 컨테이너 div만 전체화면으로 만든다. 전체화면 중에도 보이려면
+   *  map.getContainer()를 넘겨야 한다 — 생략 시 document.body에 포털되어 가려진다. */
+    container?: PopoverPrimitive.Portal.Props["container"]
+  }) {
   return (
-    <PopoverPrimitive.Portal>
+    <PopoverPrimitive.Portal container={container}>
       <PopoverPrimitive.Positioner
         align={align}
         alignOffset={alignOffset}

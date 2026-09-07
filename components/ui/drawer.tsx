@@ -100,14 +100,19 @@ function DrawerSwipeHandle({
 function DrawerContent({
   className,
   children,
+  container,
   ...props
-}: DrawerPrimitive.Popup.Props) {
+}: DrawerPrimitive.Popup.Props & {
+  /** FullscreenControl은 맵 컨테이너 div만 전체화면으로 만든다. 전체화면 중에도 보이려면
+   *  map.getContainer()를 넘겨야 한다 — 생략 시 document.body에 포털되어 가려진다. */
+  container?: DrawerPrimitive.Portal.Props["container"]
+}) {
   const { hasSnapPoints, modal, showSwipeHandle, swipeDirection } = useDrawer()
   const swipeAxis =
     swipeDirection === "down" || swipeDirection === "up" ? "y" : "x"
 
   return (
-    <DrawerPortal data-slot="drawer-portal">
+    <DrawerPortal data-slot="drawer-portal" container={container}>
       {modal === true && (
         <DrawerOverlay data-snap-points={hasSnapPoints ? "" : undefined} />
       )}

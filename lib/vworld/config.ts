@@ -73,3 +73,8 @@ export function isVWorldPoiTileUrl(url: string): boolean {
 export function getVWorldSearchUrl(): string {
   return `${VWORLD_API_BASE}/req/search`;
 }
+
+/** V-World 역지오코딩(getAddress) API 엔드포인트 — 좌표 → 행정구역명 */
+export function getVWorldReverseGeocodeUrl(): string {
+  return `${VWORLD_API_BASE}/req/address`;
+}

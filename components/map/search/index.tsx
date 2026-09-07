@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import type { FormEvent } from "react";
+import type { CSSProperties, FormEvent } from "react";
 import { createPortal } from "react-dom";
 import { LocateFixed, Search as SearchIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -153,6 +153,70 @@ export function Search({ map }: { map: MaplibreMap }) {
   // network error 포함: activeTabResult.error는 API 응답 에러 + SWR 네트워크 에러 모두 포함
   const error: Error | undefined = activeTabResult.error ?? undefined;
 
+  /**
+   * 탭 + 결과 목록 + 페이저. 모바일은 Collapsible 없이 그대로 쓴다 — CollapsibleContent가
+   * 높이 애니메이션용 래퍼라 flex 사슬(min-h-0/flex-1)을 끊고, 그러면 목록 대신 시트
+   * 전체가 스크롤돼 입력창과 페이저까지 같이 밀려 올라간다. 모바일은 어차피 항상 열림이었다.
+   */
+  const resultsTabs = (
+    <Tabs
+      value={activeTab}
+      onValueChange={(v) => setActiveTab(v as "place" | "address")}
+      className={cn(
+        "flex flex-col p-2",
+        // 모바일은 시트 높이를 flex로 나눠 쓰고, 데스크탑은 떠 있는 패널이라 상한만 둔다.
+        isMobile ? "min-h-0 flex-1" : "max-h-[60vh]",
+      )}
+    >
+      <TabsList variant="default" className="w-full">
+        <TabsTrigger value="place" className="flex-1">
+          장소 ({places.totalCount}건)
+        </TabsTrigger>
+        <TabsTrigger value="address" className="flex-1">
+          주소 ({addresses.totalCount}건)
+        </TabsTrigger>
+      </TabsList>
+
+      <div className="min-h-0 flex-1 overflow-y-auto p-2">
+        <TabsContent value="place" className="m-0">
+          <ResultList
+            items={places.items}
+            emptyLabel="장소 검색 결과가 없습니다."
+            color="blue"
+            selectedItemId={selectedItemId ?? null}
+            onItemSelect={handleItemSelect}
+          />
+        </TabsContent>
+        <TabsContent value="address" className="m-0">
+          <ResultList
+            items={addresses.items}
+            emptyLabel="주소 검색 결과가 없습니다."
+            color="orange"
+            selectedItemId={selectedItemId ?? null}
+            onItemSelect={handleItemSelect}
+          />
+        </TabsContent>
+      </div>
+
+      {activeTab === "place" && (
+        <SearchPager
+          page={placePage}
+          totalPages={places.totalPages}
+          onPageChange={setPlacePage}
+          isLoading={places.isLoading}
+        />
+      )}
+      {activeTab === "address" && (
+        <SearchPager
+          page={addressPage}
+          totalPages={addresses.totalPages}
+          onPageChange={setAddressPage}
+          isLoading={addresses.isLoading}
+        />
+      )}
+    </Tabs>
+  );
+
   const resultsBody = searchQuery && (
     <>
       <SearchError
@@ -190,62 +254,13 @@ export function Search({ map }: { map: MaplibreMap }) {
             </div>
           )}
 
-          <Collapsible open={isMobile ? true : open}>
-            <CollapsibleContent>
-              <Tabs
-                value={activeTab}
-                onValueChange={(v) => setActiveTab(v as "place" | "address")}
-                className="flex max-h-[60vh] flex-col p-2"
-              >
-                <TabsList variant="default" className="w-full">
-                  <TabsTrigger value="place" className="flex-1">
-                    장소 ({places.totalCount}건)
-                  </TabsTrigger>
-                  <TabsTrigger value="address" className="flex-1">
-                    주소 ({addresses.totalCount}건)
-                  </TabsTrigger>
-                </TabsList>
-
-                <div className="min-h-0 flex-1 overflow-y-auto p-2">
-                  <TabsContent value="place" className="m-0">
-                    <ResultList
-                      items={places.items}
-                      emptyLabel="장소 검색 결과가 없습니다."
-                      color="blue"
-                      selectedItemId={selectedItemId ?? null}
-                      onItemSelect={handleItemSelect}
-                    />
-                  </TabsContent>
-                  <TabsContent value="address" className="m-0">
-                    <ResultList
-                      items={addresses.items}
-                      emptyLabel="주소 검색 결과가 없습니다."
-                      color="orange"
-                      selectedItemId={selectedItemId ?? null}
-                      onItemSelect={handleItemSelect}
-                    />
-                  </TabsContent>
-                </div>
-
-                {activeTab === "place" && (
-                  <SearchPager
-                    page={placePage}
-                    totalPages={places.totalPages}
-                    onPageChange={setPlacePage}
-                    isLoading={places.isLoading}
-                  />
-                )}
-                {activeTab === "address" && (
-                  <SearchPager
-                    page={addressPage}
-                    totalPages={addresses.totalPages}
-                    onPageChange={setAddressPage}
-                    isLoading={addresses.isLoading}
-                  />
-                )}
-              </Tabs>
-            </CollapsibleContent>
-          </Collapsible>
+          {isMobile ? (
+            resultsTabs
+          ) : (
+            <Collapsible open={open}>
+              <CollapsibleContent>{resultsTabs}</CollapsibleContent>
+            </Collapsible>
+          )}
         </>
       )}
     </>
@@ -276,14 +291,26 @@ export function Search({ map }: { map: MaplibreMap }) {
             <SearchIcon className="size-4 shrink-0 stroke-3" />
             {searchQuery && <span className="truncate">{searchQuery}</span>}
           </DrawerTrigger>
-          <DrawerContent>
+          {/* 결과가 있을 때만 시트 높이를 고정한다. flex로 높이를 나누려면(입력창 고정 +
+              목록만 스크롤) 확정 높이가 있어야 한다 — height:auto면 `flex-1 min-h-0` 자식이
+              내재 높이에 0을 기여해 시트가 헤더만큼으로 쪼그라들고 내용이 화면 밖으로 밀린다.
+              검색 전에는 auto로 둬서 입력창만 있는 낮은 시트가 된다. */}
+          <DrawerContent
+            style={
+              {
+                "--drawer-height": hasResults ? "80dvh" : "auto",
+              } as CSSProperties
+            }
+          >
             <DrawerHeader>
               <DrawerTitle>검색</DrawerTitle>
               <DrawerDescription>검색을 할 수 있습니다.</DrawerDescription>
             </DrawerHeader>
-            <div className="flex-1 overflow-y-auto px-4 py-4">
+            {/* 바깥은 스크롤하지 않는다. 입력창은 위, 페이저는 아래에 고정하고
+                가운데 결과 목록만 스크롤시키기 위해 flex 열로 높이를 나눈다. */}
+            <div className="flex min-h-0 flex-1 flex-col overflow-hidden px-4 py-4">
               <SearchInput
-                className="w-full"
+                className="w-full shrink-0"
                 draftQuery={draftQuery}
                 autoFocus
                 onDraftChange={setDraftQuery}
@@ -292,7 +319,7 @@ export function Search({ map }: { map: MaplibreMap }) {
                 showClearButton={!!searchQuery}
               />
               {searchQuery && (
-                <div className="mt-2 overflow-hidden rounded-lg bg-background text-foreground">
+                <div className="mt-2 flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg bg-background text-foreground">
                   {resultsBody}
                 </div>
               )}

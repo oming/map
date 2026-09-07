@@ -257,7 +257,6 @@ export function Search({ map }: { map: MaplibreMap }) {
         <Drawer
           open={mobileOpen}
           onOpenChange={setMobileOpen}
-          swipeDirection="up"
           showSwipeHandle
         >
           <DrawerTrigger

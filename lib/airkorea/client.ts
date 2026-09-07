@@ -276,10 +276,3 @@ export async function fetchAirQuality(
     ? toAirQuality(fallback, nearest.station, nearest.distanceKm)
     : null;
 }
-
-export const AIR_GRADE_LABEL: Record<number, string> = {
-  1: "좋음",
-  2: "보통",
-  3: "나쁨",
-  4: "매우나쁨",
-};

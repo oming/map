@@ -14,7 +14,7 @@ import {
 import type { WeatherHourly, WeatherResponse } from "@/app/api/weather/route";
 import type { MapCenter } from "@/hooks/use-map-center";
 import { useAirQuality } from "@/hooks/use-air-quality";
-import { AIR_GRADE_LABEL } from "@/lib/airkorea/client";
+import { AIR_GRADE_LABEL } from "@/lib/airkorea/grade";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";

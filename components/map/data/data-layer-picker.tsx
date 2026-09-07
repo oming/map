@@ -28,7 +28,7 @@ export function DataLayerPicker({
   if (layers.length === 0) return null;
 
   return (
-    <DropdownMenu>
+    <DropdownMenu defaultOpen>
       <DropdownMenuTrigger
         render={
           <Button

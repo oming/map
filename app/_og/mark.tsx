@@ -7,7 +7,7 @@
  * 각져 보인다는 피드백으로 교체했다. QWER 4색 정체성은 유지하되 배치는 원 안에서
  * 새로 설계했다 — 더 이상 qwer.dev 원본 로고의 좌표를 그대로 쓰지 않는다.
  *
- * 후보 비교 아티팩트: https://claude.ai/code/artifact/09bb75b5-7ede-4b16-aa03-a7d6e2f8e69b
+ * 후보 비교 아티팩트: https://claude.ai/artifact/UacbrasFFcYJLt5PsjHexe#page-map
  * (실루엣 A=6조각 정통 배치 / B=4조각 단순 배치, 중앙 포인트 도트/링/타겟 글리프 3종 비교)
  * 채택: B안(4조각) + 흰 도트. 나머지 조합도 아래에 전부 남겨뒀다 —
  * 맨 아래 `ACTIVE_WEDGES` / `ActiveCenter` 두 줄만 바꾸면 언제든 다른 조합으로 전환 가능.
@@ -51,60 +51,80 @@ const VIEW_BOX = `${CX - VIEW / 2} ${VIEW_CY - VIEW / 2} ${VIEW} ${VIEW}`;
 export const OG_BG = "#f8fafc"; // slate-50
 export const OG_FG = "#0f172a"; // slate-900
 export const OG_MUTED = "#475569"; // slate-600
-export const OG_ACCENT = "#1d4ed8"; // blue-700 — 워드마크 강조
+export const OG_INK = "#111113"; // CI Ink — 워드마크의 서비스 이름
+export const OG_GRAY = "#8c8c8c"; // CI Gray — 워드마크의 .qwer.dev
 export const OG_GRID = "rgba(99,102,241,0.15)"; // indigo-500 15%
 export const OG_DOT = "rgba(99,102,241,0.2)"; // indigo-500 20%
+
+/** qwer.dev CI 색(밝은 배경용). 규격: https://claude.ai/artifact/UacbrasFFcYJLt5PsjHexe#page-ci */
+const CI = {
+  yellow: "#f4c028",
+  green: "#2e9d52",
+  teal: "#14897d",
+  berry: "#b0185c",
+  red: "#e03c31",
+  orange: "#f2871e",
+};
 
 interface Wedge {
   d: string;
   fill: string;
+  strokeWidth?: number;
 }
 
 /** A안 — 원본 6조각 색 배치(4색 + 꼬리 2색) 그대로 원형화. */
 export const WEDGES_6_CLASSIC: Wedge[] = [
   {
     d: `M ${CENTER} L ${POINT.deg270} A ${R} ${R} 0 0 1 ${POINT.deg330} Z`,
-    fill: "#f1c219", // yellow
+    fill: CI.yellow,
   },
   {
     d: `M ${CENTER} L ${POINT.deg330} A ${R} ${R} 0 0 1 ${POINT.deg0} Z`,
-    fill: "#289541", // green
+    fill: CI.green,
   },
   {
     d: `M ${CENTER} L ${POINT.deg0} A ${R} ${R} 0 0 1 ${TANGENT_RIGHT} L ${TIP} Z`,
-    fill: "#1c897a", // teal — 꼬리 오른쪽
+    fill: CI.teal, // 꼬리 오른쪽
   },
   {
     d: `M ${CENTER} L ${TIP} L ${TANGENT_LEFT} A ${R} ${R} 0 0 1 ${POINT.deg150} Z`,
-    fill: "#a4014e", // magenta — 꼬리 왼쪽
+    fill: CI.berry, // 꼬리 왼쪽
   },
   {
     d: `M ${CENTER} L ${POINT.deg150} A ${R} ${R} 0 0 1 ${POINT.deg210} Z`,
-    fill: "#ca0717", // red
+    fill: CI.red,
   },
   {
     d: `M ${CENTER} L ${POINT.deg210} A ${R} ${R} 0 0 1 ${POINT.deg270} Z`,
-    fill: "#f29418", // orange
+    fill: CI.orange,
   },
 ];
 
-/** B안 — QWER 4색만 90°씩 균등 배치(teal/magenta 제거). 작은 파비콘 크기에서 더 또렷하다. */
+/**
+ * B안 — QWER 4색만 90°씩 균등 배치(teal/magenta 제거). 작은 파비콘 크기에서 더 또렷하다.
+ * qwer.dev 심볼처럼 조각 사이에 간격 12를 둔다: 조각을 가운데 십자에서 10씩 떼고 바깥 윤곽을
+ * 4씩 줄인 뒤(반지름 144), 두께 8의 둥근 선으로 다시 채운다. 겉모양은 위 실루엣과 같다.
+ */
 export const WEDGES_4_BOLD: Wedge[] = [
   {
-    d: `M ${CENTER} L ${POINT.deg270} A ${R} ${R} 0 0 1 ${POINT.deg0} Z`,
-    fill: "#289541", // green — 위 오른쪽
+    d: "M 266.00,200.00 L 266.00,66.35 A 144 144 0 0 1 399.65,200.00 Z",
+    fill: CI.green, // 위 오른쪽
+    strokeWidth: 8,
   },
   {
-    d: `M ${CENTER} L ${POINT.deg0} A ${R} ${R} 0 0 1 ${TANGENT_RIGHT} L ${TIP} Z`,
-    fill: "#f1c219", // yellow — 아래 오른쪽 + 꼬리 오른쪽
+    d: "M 266.00,220.00 L 399.65,220.00 A 144 144 0 0 1 377.54,287.22 L 266.00,462.80 Z",
+    fill: CI.yellow, // 아래 오른쪽 + 꼬리 오른쪽
+    strokeWidth: 8,
   },
   {
-    d: `M ${CENTER} L ${TIP} L ${TANGENT_LEFT} A ${R} ${R} 0 0 1 ${POINT.deg180} Z`,
-    fill: "#f29418", // orange — 아래 왼쪽 + 꼬리 왼쪽
+    d: "M 246.00,220.00 L 112.35,220.00 A 144 144 0 0 0 134.46,287.22 L 246.00,462.80 Z",
+    fill: CI.orange, // 아래 왼쪽 + 꼬리 왼쪽
+    strokeWidth: 8,
   },
   {
-    d: `M ${CENTER} L ${POINT.deg180} A ${R} ${R} 0 0 1 ${POINT.deg270} Z`,
-    fill: "#ca0717", // red — 위 왼쪽
+    d: "M 246.00,200.00 L 246.00,66.35 A 144 144 0 0 0 112.35,200.00 Z",
+    fill: CI.red, // 위 왼쪽
+    strokeWidth: 8,
   },
 ];
 
@@ -150,7 +170,14 @@ export function QwerPinMark({ size }: { size: number }) {
   return (
     <svg width={size} height={size} viewBox={VIEW_BOX} fill="none">
       {ACTIVE_WEDGES.map((wedge) => (
-        <path key={wedge.fill} d={wedge.d} fill={wedge.fill} />
+        <path
+          key={wedge.fill}
+          d={wedge.d}
+          fill={wedge.fill}
+          stroke={wedge.fill}
+          strokeWidth={wedge.strokeWidth ?? 0}
+          strokeLinejoin="round"
+        />
       ))}
       {ActiveCenter()}
     </svg>

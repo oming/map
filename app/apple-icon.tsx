@@ -20,7 +20,8 @@ export default function AppleIcon() {
           background: "#ffffff",
         }}
       >
-        <QwerPinMark size={size.width} />
+        {/* CI 기준: 마크가 아이콘의 66%. 마크 viewBox 안에서 핀이 이미 86%를 차지한다 */}
+        <QwerPinMark size={138} />
       </div>
     ),
     size,

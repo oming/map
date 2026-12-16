@@ -1,10 +1,11 @@
 import { ImageResponse } from "next/og";
 import {
-  OG_ACCENT,
   OG_BG,
   OG_DOT,
   OG_FG,
+  OG_GRAY,
   OG_GRID,
+  OG_INK,
   OG_MUTED,
   QwerPinMark,
 } from "./_og/mark";
@@ -141,9 +142,16 @@ export default async function OpenGraphImage() {
         >
           <div style={{ display: "flex", alignItems: "center", gap: 20 }}>
             <QwerPinMark size={96} />
-            <div style={{ display: "flex", fontSize: 56, fontWeight: 700 }}>
-              <span style={{ color: OG_ACCENT }}>{WORDMARK_ACCENT}</span>
-              <span>{WORDMARK_REST}</span>
+            <div
+              style={{
+                display: "flex",
+                fontSize: 56,
+                fontWeight: 700,
+                letterSpacing: "-0.04em",
+              }}
+            >
+              <span style={{ color: OG_INK }}>{WORDMARK_ACCENT}</span>
+              <span style={{ color: OG_GRAY }}>{WORDMARK_REST}</span>
             </div>
           </div>
 
